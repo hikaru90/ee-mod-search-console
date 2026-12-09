@@ -22,17 +22,19 @@ export const SEARCH_CONSOLE_NAMESPACE = 'search_console'
 
 export const SEARCH_CONSOLE_TOOL_NAMES = [
   'search_console.status',
+  'search_console.connect',
+  'search_console.sites',
+  'search_console.add_property',
+  'search_console.disconnect',
   'search_console.sync_now',
   'search_console.top_queries',
+  'search_console.top_pages',
   'search_console.page_report',
   'search_console.changes',
 ] as const
 
-/**
- * Declared, not built: search_console.connect waits on the host OAuth service (plan §2 "Google
- * sign-in", decision S5). It is not in the manifest's tools until it has a handler.
- */
-export const SEARCH_CONSOLE_PENDING_TOOLS = ['search_console.connect'] as const
+/** Where the Google sign-in sends the person back to (the module's page). */
+export const SEARCH_CONSOLE_PAGE = '/m/search-console'
 
 /** The read-only scope the company's Google sign-in grants (plan §1). */
 export const SEARCH_CONSOLE_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly'
@@ -47,6 +49,8 @@ export const ROW_LIMIT = 25_000
 export const GOOGLE_DAY_TIME_ZONE = 'America/Los_Angeles'
 /** A sync marked running for longer than this is taken to have died (its process ended mid-run). */
 export const SYNC_STALE_MS = 2 * 60 * 60 * 1000
+/** How often the module's background tick looks for due syncs (sync_now's request, the daily run). */
+export const SYNC_TICK_MS = 60_000
 
 /** YYYY-MM-DD. */
 export type Day = string
@@ -62,12 +66,14 @@ export type SearchConsoleProperty = {
   id: string
   /** As Search Console names it: `sc-domain:example.com` or `https://example.com/`. */
   siteUrl: string
-  /** The host OAuth service's connection this property reads through (opaque to the module). */
+  /** The host OAuth grant this property reads through: `google:<owner id>` (connection.ts). */
   connectionId: string
   queryDimensions: QueryDimensions
   /** The earliest and latest day stored (null before the first day landed). */
   syncedFrom: Day | null
   syncedThrough: Day | null
+  /** search_console.sync_now asked for a sync at this time; the background tick runs it (null: nothing asked). */
+  syncRequestedAt: Date | null
   lastSync: { status: SyncStatus; startedAt: Date; finishedAt: Date | null; error: string | null } | null
   createdAt: Date
 }
@@ -108,17 +114,22 @@ export type PageRecord = {
 export type AddPropertyInput = { siteUrl: string; connectionId: string; queryDimensions: QueryDimensions }
 
 /**
- * The module's storage. The Postgres implementation (the module's own schema, `mod_search_console`,
- * migrations/0001_init.sql) and the in-memory one (memory-store.ts, specs) share these semantics.
+ * The module's storage. The Postgres implementation (db-store.ts over the module's own schema
+ * `mod_search_console`, migrations/0001_init.sql) and the in-memory one (memory-store.ts, specs)
+ * share these semantics; store-contract.ts holds the spec both pass.
  */
 export type SearchConsoleStore = {
+  /** Every property, by siteUrl (code-point order). */
   properties(): Promise<SearchConsoleProperty[]>
   property(id: string): Promise<SearchConsoleProperty | null>
-  /** Fails loud when the site is already added. Used by search_console.connect (pending the OAuth service). */
+  /** Fails loud when the site is already added. Used by search_console.add_property. */
   addProperty(input: AddPropertyInput, at: Date): Promise<SearchConsoleProperty>
+  /** Asks for a sync (search_console.sync_now); an earlier open request is kept. Fails loud on an unknown id. */
+  requestSync(propertyId: string, at: Date): Promise<void>
   /**
-   * Marks the property's sync running. false when another sync holds it (running and started less
-   * than SYNC_STALE_MS ago); a stale running sync is taken over.
+   * Marks the property's sync running and clears its sync request. false when another sync holds it
+   * (running and started less than SYNC_STALE_MS ago; the request then stays); a stale running sync
+   * is taken over.
    */
   beginSync(propertyId: string, at: Date): Promise<boolean>
   /**
@@ -134,5 +145,6 @@ export type SearchConsoleStore = {
   pageSeries(propertyId: string, page: string, range: DayRange): Promise<KeyedSums[]>
   /** Query rows summed per query over the range, across pages, countries and devices (from daily_query). */
   querySums(propertyId: string, range: DayRange, filter?: { page?: string }): Promise<KeyedSums[]>
+  /** Every URL known for the property, by URL (code-point order). */
   pages(propertyId: string): Promise<PageRecord[]>
 }

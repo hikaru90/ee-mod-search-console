@@ -13,6 +13,9 @@ import {
   type Sums,
 } from './types'
 
+/** Code-point order, as Postgres sorts with COLLATE "C". */
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
 /** An in-memory SearchConsoleStore with the Postgres store's semantics (specs). */
 export class InMemorySearchConsoleStore implements SearchConsoleStore {
   readonly props: SearchConsoleProperty[] = []
@@ -27,12 +30,15 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
     return p
   }
 
+  private copy(p: SearchConsoleProperty): SearchConsoleProperty {
+    return { ...p, queryDimensions: { ...p.queryDimensions }, lastSync: p.lastSync ? { ...p.lastSync } : null }
+  }
   async properties() {
-    return this.props.map((p) => ({ ...p }))
+    return [...this.props].sort((a, b) => cmp(a.siteUrl, b.siteUrl)).map((p) => this.copy(p))
   }
   async property(id: string) {
     const p = this.props.find((x) => x.id === id)
-    return p ? { ...p } : null
+    return p ? this.copy(p) : null
   }
   async addProperty(input: AddPropertyInput, at: Date) {
     if (this.props.some((p) => p.siteUrl === input.siteUrl)) throw new Error(`Search Console property ${input.siteUrl} is already added`)
@@ -43,11 +49,16 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
       queryDimensions: { ...input.queryDimensions },
       syncedFrom: null,
       syncedThrough: null,
+      syncRequestedAt: null,
       lastSync: null,
       createdAt: at,
     }
     this.props.push(p)
-    return { ...p }
+    return this.copy(p)
+  }
+  async requestSync(propertyId: string, at: Date) {
+    const p = this.prop(propertyId)
+    if (p.syncRequestedAt === null) p.syncRequestedAt = at
   }
   async beginSync(propertyId: string, at: Date) {
     // No await before the write: two concurrent calls cannot both take it.
@@ -55,6 +66,7 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
     const s = p.lastSync
     if (s && s.status === 'running' && at.getTime() - s.startedAt.getTime() < SYNC_STALE_MS) return false
     p.lastSync = { status: 'running', startedAt: at, finishedAt: null, error: null }
+    p.syncRequestedAt = null
     return true
   }
   async replaceDay(propertyId: string, day: Day, pages: PageDayRow[], queries: QueryDayRow[]) {
@@ -100,13 +112,13 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
   }
   async pageSeries(propertyId: string, page: string, range: DayRange) {
     const rows = this.rowsIn(this.pageRows, propertyId, range).filter((r) => r.page === page)
-    return this.sumBy(rows, (r) => r.day).sort((a, b) => a.key.localeCompare(b.key))
+    return this.sumBy(rows, (r) => r.day).sort((a, b) => cmp(a.key, b.key))
   }
   async querySums(propertyId: string, range: DayRange, filter?: { page?: string }) {
     const rows = this.rowsIn(this.queryRows, propertyId, range).filter((r) => filter?.page === undefined || r.page === filter.page)
     return this.sumBy(rows, (r) => r.query)
   }
   async pages(propertyId: string) {
-    return [...(this.pageIndex.get(propertyId)?.values() ?? [])].map((r) => ({ ...r })).sort((a, b) => a.url.localeCompare(b.url))
+    return [...(this.pageIndex.get(propertyId)?.values() ?? [])].map((r) => ({ ...r })).sort((a, b) => cmp(a.url, b.url))
   }
 }
