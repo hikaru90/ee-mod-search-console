@@ -1,17 +1,56 @@
-// Search Console as an official module (plan/phase-seo-modules.md §2). NOT registered yet: there is
-// no release.json, so the module host does not load it. It gets one when its two dependencies land:
-//  - module tables (plan/phase-module-tables.md): the Postgres SearchConsoleStore over the module's
-//    schema, from migrations/0001_init.sql;
-//  - the host OAuth service (decision S5): `clientFor` reads a property's access token through its
-//    connection, and search_console.connect adds a property.
-// Until then `deps` is supplied by whoever wires it (specs pass the in-memory store).
-import type { ToolDescriptor } from '$lib/kernel/types'
+// Search Console as an official module (plan/phase-seo-modules.md §2): built by scripts/module-build
+// into modules-dist/search-console/<version>/ and loaded by the core's module host. Its tables are its
+// own (migrations/, schema mod_search_console, reached through ctx.db()); Google sign-in goes through
+// the host OAuth service (ctx.oauth). Its page /m/search-console is routes/, a client of its tools.
+// start() arms the sync tick (every minute, outside any request): while the module is on, every due
+// property syncs in the background (sync/schedule.ts: never synced, asked for by sync_now, or the
+// daily run). stop() clears it.
+import type { OfficialModuleContext } from '$lib/module-host/context'
+import { bindSearchConsole, searchConsoleDeps } from './live'
 import { searchConsoleManifest } from './manifest'
-import { createSearchConsoleTools, type SearchConsoleDeps } from './tools'
+import { runDueSyncs } from './sync/schedule'
+import { createSearchConsoleTools } from './tools'
+import { SEARCH_CONSOLE_MODULE_ID, SYNC_TICK_MS } from './types'
 
-export function defineSearchConsoleModule(deps: () => Promise<SearchConsoleDeps>): {
-  manifest: typeof searchConsoleManifest
-  tools: () => ToolDescriptor[]
-} {
-  return { manifest: searchConsoleManifest, tools: () => createSearchConsoleTools(deps) }
+let tick: ReturnType<typeof setInterval> | null = null
+let running: Promise<void> | null = null
+
+function stop(): void {
+  if (tick) clearInterval(tick)
+  tick = null
+}
+
+/** One tick: nothing while the module is off or a pass still runs; otherwise every due property. */
+export async function searchConsoleTick(ctx: Pick<OfficialModuleContext, 'activations'>): Promise<void> {
+  if (running || !(await ctx.activations.get(SEARCH_CONSOLE_MODULE_ID))) return
+  running = (async () => {
+    for (const o of await runDueSyncs(await searchConsoleDeps())) {
+      if (o.status === 'failed') console.error('[search-console] sync failed (recorded on the property; tried again tomorrow or on sync_now)', o)
+      else if (o.status === 'synced') console.info('[search-console] synced', { propertyId: o.propertyId, window: o.window, days: o.days })
+    }
+  })()
+  try {
+    await running
+  } finally {
+    running = null
+  }
+}
+
+export default {
+  manifest: searchConsoleManifest,
+  tools: (ctx: OfficialModuleContext) => {
+    bindSearchConsole(ctx)
+    return createSearchConsoleTools(searchConsoleDeps)
+  },
+  start: (ctx: OfficialModuleContext) => {
+    bindSearchConsole(ctx)
+    stop()
+    tick = setInterval(() => {
+      void searchConsoleTick(ctx).catch((err: unknown) => {
+        // A property's failure is recorded inside; this is the tick itself (the db, the property list).
+        console.error('[search-console] tick failed (tried again next tick)', err)
+      })
+    }, SYNC_TICK_MS)
+  },
+  stop,
 }

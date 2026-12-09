@@ -1,0 +1,159 @@
+<script lang="ts">
+  /* eslint-disable svelte/no-navigation-without-resolve -- switching the property is this page + a query string */
+  import type { load, actions } from './+page.server'
+  import { enhance } from '$app/forms'
+  import ErrorNotice from '$lib/components/error-notice.svelte'
+  import { Button } from '$lib/components/ui/button'
+  import type { PageProps } from '$lib/module-kit/types'
+  import { m } from '$lib/paraglide/messages.js'
+  import { docTitle } from '$lib/shell/title'
+
+  /**
+   * Search Console (plan/phase-seo-modules.md §2): connect Google, add the property, the last sync,
+   * and the last 28 days' top queries and pages. Every button is a search_console.* tool.
+   */
+  let { data, form }: PageProps<typeof load, typeof actions> = $props()
+
+  const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  const int = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+  const pct = new Intl.NumberFormat(undefined, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const pos = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const SYNC_WORDS = {
+    running: () => m.search_console_sync_running(),
+    ok: () => m.search_console_sync_ok(),
+    failed: () => m.search_console_sync_failed(),
+  } as const
+  const ATTEMPTED = {
+    connect: () => m.search_console_attempted_connect(),
+    add: () => m.search_console_attempted_add(),
+    sync: () => m.search_console_attempted_sync(),
+    disconnect: () => m.search_console_attempted_disconnect(),
+  } as const
+  const failure = $derived(form && 'error' in form ? form : null)
+</script>
+
+<svelte:head><title>{docTitle(m.search_console_title())}</title></svelte:head>
+
+<div class="mx-auto max-w-4xl space-y-6 p-4" data-testid="search-console">
+  <div>
+    <h1 class="text-base font-semibold tracking-tight">{m.search_console_title()}</h1>
+    <p class="text-xs text-foreground/60">{m.search_console_intro()}</p>
+  </div>
+
+  {#if failure}
+    <ErrorNotice class="text-xs" error={failure.error} agent={failure.agent ?? null} attempted={ATTEMPTED[failure.action as keyof typeof ATTEMPTED]()} />
+  {/if}
+
+  <section class="space-y-2 rounded-lg border border-border p-3" data-testid="search-console-connection">
+    {#if !data.status.google.configured}
+      <p class="text-xs text-foreground/70">{m.search_console_google_not_set_up({ missing: data.status.google.missing.join(', ') })}</p>
+    {:else if !data.admin}
+      {#if data.status.properties.length === 0}<p class="text-xs text-foreground/70">{m.search_console_admin_only()}</p>{/if}
+    {:else if data.status.you?.connected}
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-sm">
+          {data.status.you.account ? m.search_console_connected_as({ account: data.status.you.account }) : m.search_console_connected_unknown()}
+        </span>
+        <form method="post" action="?/disconnect" use:enhance>
+          <Button type="submit" size="sm" variant="outline" data-testid="search-console-disconnect">{m.search_console_disconnect()}</Button>
+        </form>
+      </div>
+      {#if data.sitesError}
+        <ErrorNotice class="text-xs" error={data.sitesError.error} agent={data.sitesError.agent} attempted={m.search_console_attempted_sites()} />
+      {:else if data.sites}
+        <h2 class="pt-2 text-sm font-medium">{m.search_console_pick_site()}</h2>
+        {#if data.sites.sites.length === 0}
+          <p class="text-xs text-foreground/60">{m.search_console_no_sites()}</p>
+        {/if}
+        <ul class="space-y-1" data-testid="search-console-sites">
+          {#each data.sites.sites.filter((s) => !s.added) as s (s.siteUrl)}
+            <li class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="[overflow-wrap:anywhere]">{s.siteUrl}</span>
+              <form method="post" action="?/add" use:enhance>
+                <input type="hidden" name="siteUrl" value={s.siteUrl} />
+                <Button type="submit" size="sm" variant="outline">{m.search_console_add()}</Button>
+              </form>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {:else}
+      <form method="post" action="?/connect">
+        <Button type="submit" size="sm" data-testid="search-console-connect">{m.search_console_connect()}</Button>
+      </form>
+    {/if}
+  </section>
+
+  {#if data.status.properties.length > 1}
+    <nav class="flex flex-wrap gap-3 text-xs" data-testid="search-console-properties">
+      {#each data.status.properties as p (p.siteUrl)}
+        <a href={`?site=${encodeURIComponent(p.siteUrl)}`} class={p.siteUrl === data.property?.siteUrl ? 'font-medium' : 'underline'}>{p.siteUrl}</a>
+      {/each}
+    </nav>
+  {/if}
+
+  {#if data.property}
+    {@const p = data.property}
+    <section class="space-y-1 rounded-lg border border-border p-3" data-testid="search-console-property">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-medium [overflow-wrap:anywhere]">{p.siteUrl}</h2>
+        <form method="post" action="?/sync" use:enhance>
+          <input type="hidden" name="siteUrl" value={p.siteUrl} />
+          <Button type="submit" size="sm" variant="outline" data-testid="search-console-sync">{m.search_console_sync_now()}</Button>
+        </form>
+      </div>
+      {#if p.account}<p class="text-xs text-foreground/60">{m.search_console_reads_through({ account: p.account })}</p>{/if}
+      {#if !p.connected}<p class="text-xs text-destructive">{m.search_console_not_connected_property()}</p>{/if}
+      <p class="text-xs text-foreground/70">
+        {p.syncedFrom && p.syncedThrough ? m.search_console_stored({ from: p.syncedFrom, through: p.syncedThrough }) : m.search_console_nothing_stored()}
+      </p>
+      <p class="text-xs text-foreground/70" data-testid="search-console-last-sync">
+        {#if p.lastSync}
+          {m.search_console_last_sync({ when: when(p.lastSync.startedAt) })} · {SYNC_WORDS[p.lastSync.status]()}
+          {#if p.lastSync.error}<span class="block text-destructive [overflow-wrap:anywhere]">{p.lastSync.error}</span>{/if}
+        {:else}
+          {m.search_console_never_synced()}
+        {/if}
+      </p>
+      {#if p.syncRequested || (form && 'ok' in form && form.action === 'sync')}
+        <p class="text-xs text-foreground/70" role="status">{m.search_console_sync_requested()}</p>
+      {/if}
+    </section>
+
+    {#if data.report}
+      {@const r = data.report}
+      <p class="text-xs text-foreground/60">{m.search_console_last_28_days({ from: r.range.from, to: r.range.to })}</p>
+      {#each [{ title: m.search_console_top_queries(), head: m.search_console_col_query(), rows: r.queries.map((x) => ({ key: x.query, ...x })), id: 'queries' }, { title: m.search_console_top_pages(), head: m.search_console_col_page(), rows: r.pages.map((x) => ({ key: x.page, ...x })), id: 'pages' }] as t (t.id)}
+        <section class="space-y-2" data-testid={`search-console-top-${t.id}`}>
+          <h2 class="text-sm font-medium">{t.title}</h2>
+          {#if t.rows.length === 0}
+            <p class="text-xs text-foreground/60">{m.search_console_no_rows()}</p>
+          {:else}
+            <table class="w-full text-left text-xs">
+              <thead class="text-foreground/60">
+                <tr>
+                  <th class="py-1">{t.head}</th>
+                  <th class="text-right">{m.search_console_col_clicks()}</th>
+                  <th class="text-right">{m.search_console_col_impressions()}</th>
+                  <th class="text-right">{m.search_console_col_ctr()}</th>
+                  <th class="text-right">{m.search_console_col_position()}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each t.rows as row (row.key)}
+                  <tr class="border-t border-border">
+                    <td class="py-1 pr-2 [overflow-wrap:anywhere]">{row.key}</td>
+                    <td class="text-right tabular-nums">{int.format(row.clicks)}</td>
+                    <td class="text-right tabular-nums">{int.format(row.impressions)}</td>
+                    <td class="text-right tabular-nums">{row.ctr === null ? '—' : pct.format(row.ctr)}</td>
+                    <td class="text-right tabular-nums">{row.position === null ? '—' : pos.format(row.position)}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {/if}
+        </section>
+      {/each}
+    {/if}
+  {/if}
+</div>

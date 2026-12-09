@@ -1,16 +1,49 @@
-import type { SearchConsoleClient } from './api/client'
-import type { SearchConsoleDeps } from './tools'
+import type { SearchConsoleClient, SearchConsoleSite } from './api/client'
+import type { SearchConsoleDeps, SearchConsoleOAuth } from './tools'
 import { describe, expect, it } from 'vitest'
 import { manifestSchema } from '$lib/kernel/manifest-schema'
 import { InMemoryActivationStore, ModuleRegistry } from '$lib/kernel/modules'
 import { KernelRegistry } from '$lib/kernel/registry'
 import type { ToolContext, ToolDescriptor } from '$lib/kernel/types'
+import type { OAuthGrant } from '$lib/server/oauth'
+import { OAuthError } from '$lib/server/oauth'
+import { searchConsoleManifest } from './manifest'
 import { InMemorySearchConsoleStore } from './memory-store'
-import { defineSearchConsoleModule } from './official'
-import { SEARCH_CONSOLE_PENDING_TOOLS, SEARCH_CONSOLE_TOOL_NAMES, type PageDayRow, type QueryDayRow } from './types'
+import { createSearchConsoleTools } from './tools'
+import { SEARCH_CONSOLE_TOOL_NAMES, type PageDayRow, type QueryDayRow } from './types'
 
 const NOW = new Date('2026-12-09T10:00:00Z') // Google's yesterday: 2026-12-08
 const ANNA: ToolContext = { principal: { id: 'u-anna', kind: 'human', roles: ['member'] }, requestId: 'r' }
+const ADA: ToolContext = { principal: { id: 'u-ada', kind: 'human', roles: ['admin'] }, requestId: 'r' }
+const AGENT: ToolContext = { principal: { id: 'agent-1', kind: 'agent', roles: ['admin'] }, requestId: 'r' }
+
+/** The host OAuth client, faked: who has signed in with Google, and the sign-ins started. */
+function fakeOAuth(opts: { configured?: boolean } = {}) {
+  const grants = new Map<string, OAuthGrant>()
+  const started: Array<{ ownerId: string; provider: unknown; returnTo: string }> = []
+  const oauth: SearchConsoleOAuth = {
+    providers: async () => [
+      {
+        provider: 'google',
+        label: 'Google',
+        configured: opts.configured ?? true,
+        missing: opts.configured === false ? ['GOOGLE_OAUTH_CLIENT_ID'] : [],
+        usesFormerNames: false,
+        conflict: null,
+      },
+    ],
+    start: async (input) => {
+      if (opts.configured === false) throw new OAuthError('not_configured', 'Google sign-in is not set up: GOOGLE_OAUTH_CLIENT_ID is missing.')
+      started.push(input)
+      return { provider: 'google', authorizationUrl: `https://accounts.google.com/o/oauth2/v2/auth?state=${input.ownerId}`, expiresAt: new Date(NOW.getTime() + 600_000) }
+    },
+    grant: async (ownerId) => grants.get(ownerId) ?? null,
+    disconnect: async (ownerId) => grants.delete(ownerId),
+  }
+  const signIn = (ownerId: string, email: string) =>
+    grants.set(ownerId, { id: `g-${ownerId}`, moduleId: 'search-console', ownerId, provider: 'google', scopes: [], accountEmail: email, createdAt: NOW, updatedAt: NOW })
+  return { oauth, started, signIn }
+}
 
 const noClient: SearchConsoleClient = {
   listSites: async () => [],
@@ -32,16 +65,30 @@ const q = (day: string, page: string, query: string, clicks: number, impressions
   position,
 })
 
-async function fixture(opts: { properties?: number } = {}) {
+async function fixture(opts: { properties?: number; configured?: boolean; sites?: SearchConsoleSite[] } = {}) {
   const store = new InMemorySearchConsoleStore()
   const ids: string[] = []
   for (let n = 0; n < (opts.properties ?? 1); n++)
-    ids.push((await store.addProperty({ siteUrl: n === 0 ? 'sc-domain:k.de' : `sc-domain:k${n}.de`, connectionId: 'c', queryDimensions: { country: true, device: false } }, NOW)).id)
-  const deps: SearchConsoleDeps = { now: () => NOW, store, clientFor: () => noClient }
-  const mod = defineSearchConsoleModule(async () => deps)
-  const tools = mod.tools()
-  const run = (name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ANNA, input)
-  return { store, ids, deps, mod, tools, run }
+    ids.push((await store.addProperty({ siteUrl: n === 0 ? 'sc-domain:k.de' : `sc-domain:k${n}.de`, connectionId: 'google:u-ada', queryDimensions: { country: true, device: false } }, NOW)).id)
+  const google = fakeOAuth({ configured: opts.configured })
+  const sitesAsked: string[] = []
+  const deps: SearchConsoleDeps = {
+    now: () => NOW,
+    store,
+    clientFor: () => noClient,
+    oauth: google.oauth,
+    clientForOwner: (ownerId) => ({
+      ...noClient,
+      listSites: async () => {
+        sitesAsked.push(ownerId)
+        return opts.sites ?? []
+      },
+    }),
+  }
+  const tools = createSearchConsoleTools(async () => deps)
+  const runAs = (ctx: ToolContext, name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ctx, input)
+  const run = (name: string, input: unknown = {}) => runAs(ANNA, name, input)
+  return { store, ids, deps, tools, run, runAs, google, sitesAsked }
 }
 
 const A = 'https://k.de/a'
@@ -62,19 +109,29 @@ async function seed(store: InMemorySearchConsoleStore, id: string) {
 }
 
 describe('search console module definition', () => {
-  it('has a valid manifest whose tools are the five read/sync tools; connect is declared but not listed yet', async () => {
-    const { mod, tools } = await fixture()
-    expect(manifestSchema.safeParse(mod.manifest).success).toBe(true)
-    expect(mod.manifest.tools).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
+  it('has a valid manifest listing exactly its tools; connecting is admin-only, reads are for members', async () => {
+    const { tools } = await fixture()
+    expect(manifestSchema.safeParse(searchConsoleManifest).success).toBe(true)
+    expect(searchConsoleManifest.tools).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
     expect(tools.map((t) => t.name)).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
-    expect(mod.manifest.tools).not.toContain(SEARCH_CONSOLE_PENDING_TOOLS[0])
-    expect(tools.filter((t) => t.auditClass !== 'read').map((t) => t.name)).toEqual(['search_console.sync_now'])
+    expect(tools.filter((t) => t.auditClass !== 'read').map((t) => t.name)).toEqual([
+      'search_console.connect',
+      'search_console.add_property',
+      'search_console.disconnect',
+      'search_console.sync_now',
+    ])
+    expect(tools.filter((t) => (t.permission as { roles: string[] }).roles.length === 1).map((t) => t.name)).toEqual([
+      'search_console.connect',
+      'search_console.sites',
+      'search_console.add_property',
+      'search_console.disconnect',
+    ])
   })
 
   it('registers into a kernel: the manifest owns the search_console namespace and every tool passes registration', async () => {
-    const { mod, tools } = await fixture()
+    const { tools } = await fixture()
     const modules = new ModuleRegistry(new InMemoryActivationStore())
-    modules.register(mod.manifest)
+    modules.register(searchConsoleManifest)
     expect(modules.ownerOfNamespace('search_console')?.id).toBe('search-console')
     const registry = new KernelRegistry()
     for (const t of tools) registry.register(t)
@@ -83,28 +140,44 @@ describe('search console module definition', () => {
 })
 
 describe('search console tools', () => {
-  it('status: not connected is an empty list', async () => {
-    const f = await fixture({ properties: 0 })
-    expect(await f.run('search_console.status')).toEqual({ properties: [] })
+  it('status: not connected, Google sign-in not set up', async () => {
+    const f = await fixture({ properties: 0, configured: false })
+    expect(await f.run('search_console.status')).toEqual({
+      google: { configured: false, missing: ['GOOGLE_OAUTH_CLIENT_ID'] },
+      you: { connected: false, account: null },
+      properties: [],
+    })
+    // An agent has no Google sign-in of its own.
+    expect(await f.runAs(AGENT, 'search_console.status')).toMatchObject({ you: null })
   })
 
-  it('status: stored days, known pages and the last sync with its error', async () => {
+  it('status: the account each property reads through, stored days, known pages, the request and the last sync with its error', async () => {
     const f = await fixture()
+    f.google.signIn('u-ada', 'ada@k.de')
     await seed(f.store, f.ids[0])
     await f.store.beginSync(f.ids[0], NOW)
     await f.store.finishSync(f.ids[0], { status: 'failed', error: 'Search Console quota reached: x' }, NOW)
-    expect(await f.run('search_console.status')).toEqual({
+    await f.store.requestSync(f.ids[0], NOW)
+    expect(await f.runAs(ADA, 'search_console.status')).toEqual({
+      google: { configured: true, missing: [] },
+      you: { connected: true, account: 'ada@k.de' },
       properties: [
         {
           siteUrl: 'sc-domain:k.de',
+          account: 'ada@k.de',
+          connected: true,
           queryDimensions: { country: true, device: false },
           syncedFrom: '2026-11-25',
           syncedThrough: '2026-12-08',
           pages: 2,
+          syncRequested: true,
           lastSync: { status: 'failed', startedAt: NOW.toISOString(), finishedAt: NOW.toISOString(), error: 'Search Console quota reached: x' },
         },
       ],
     })
+    // Her sign-in removed: the property shows it reads through nobody.
+    await f.google.oauth.disconnect('u-ada', 'google')
+    expect(await f.run('search_console.status')).toMatchObject({ you: { connected: false }, properties: [{ account: null, connected: false }] })
   })
 
   it('top_queries: last 7 days, combined across pages and countries, CTR from sums, position weighted', async () => {
@@ -202,23 +275,96 @@ describe('search console tools', () => {
     await expect(f.run('search_console.changes', { before: { from: '2026-11-25', to: '2026-11-25' } })).rejects.toMatchObject({ code: 'invalid_input' })
   })
 
-  it('sync_now: syncs through the injected client and reports per property; a failure is in the result and in status', async () => {
+  it('top_pages: page totals per page, most clicks first, CTR from sums, position weighted', async () => {
     const f = await fixture()
-    const failing: SearchConsoleClient = {
-      ...noClient,
-      searchAnalytics: async () => {
-        throw new Error('Search Console sign-in is no longer valid (connect Search Console again): x')
-      },
-    }
-    f.deps.clientFor = () => failing
+    await seed(f.store, f.ids[0])
+    expect(await f.run('search_console.top_pages', { days: 7 })).toEqual({
+      siteUrl: 'sc-domain:k.de',
+      range: { from: '2026-12-02', to: '2026-12-08' },
+      pages: [
+        { page: A, clicks: 40, impressions: 300, ctr: 40 / 300, position: 800 / 300 },
+        { page: B, clicks: 2, impressions: 40, ctr: 0.05, position: 6 },
+      ],
+    })
+    expect(((await f.run('search_console.top_pages', { from: '2026-11-25', to: '2026-12-08', limit: 1 })) as { pages: unknown[] }).pages).toHaveLength(1)
+  })
+
+  it('connect: an admin gets Google’s sign-in URL, sent back to the page; not set up is not_configured; an agent is no person', async () => {
+    const f = await fixture()
+    expect(await f.runAs(ADA, 'search_console.connect')).toEqual({
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=u-ada',
+      expiresAt: new Date(NOW.getTime() + 600_000).toISOString(),
+    })
+    expect(f.google.started).toEqual([{ ownerId: 'u-ada', provider: 'google', returnTo: '/m/search-console' }])
+    await expect((await fixture({ configured: false })).runAs(ADA, 'search_console.connect')).rejects.toMatchObject({
+      code: 'not_configured',
+      message: expect.stringMatching(/GOOGLE_OAUTH_CLIENT_ID/),
+    })
+    await expect(f.runAs(AGENT, 'search_console.connect')).rejects.toMatchObject({ code: 'no_person' })
+  })
+
+  it('sites: what the admin’s Google sign-in sees, sorted, marked when added; before sign-in not_configured', async () => {
+    const f = await fixture({
+      sites: [
+        { siteUrl: 'sc-domain:new.de', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:k.de', permissionLevel: 'siteFullUser' },
+      ],
+    })
+    await expect(f.runAs(ADA, 'search_console.sites')).rejects.toMatchObject({ code: 'not_configured' })
+    f.google.signIn('u-ada', 'ada@k.de')
+    expect(await f.runAs(ADA, 'search_console.sites')).toEqual({
+      account: 'ada@k.de',
+      sites: [
+        { siteUrl: 'sc-domain:k.de', permissionLevel: 'siteFullUser', added: true },
+        { siteUrl: 'sc-domain:new.de', permissionLevel: 'siteOwner', added: false },
+      ],
+    })
+    expect(f.sitesAsked).toEqual(['u-ada'])
+  })
+
+  it('add_property: a site the sign-in sees is added, reading through that admin’s grant, and queued for its backfill', async () => {
+    const f = await fixture({
+      properties: 0,
+      sites: [
+        { siteUrl: 'sc-domain:new.de', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://half.de/', permissionLevel: 'siteUnverifiedUser' },
+      ],
+    })
+    await expect(f.runAs(ADA, 'search_console.add_property', { siteUrl: 'sc-domain:new.de' })).rejects.toMatchObject({ code: 'not_configured' })
+    f.google.signIn('u-ada', 'ada@k.de')
+    expect(await f.runAs(ADA, 'search_console.add_property', { siteUrl: 'sc-domain:new.de', device: true })).toEqual({
+      siteUrl: 'sc-domain:new.de',
+      queryDimensions: { country: false, device: true },
+      sync: 'queued',
+    })
+    const [p] = await f.store.properties()
+    expect(p).toMatchObject({ siteUrl: 'sc-domain:new.de', connectionId: 'google:u-ada', lastSync: null })
+    await expect(f.runAs(ADA, 'search_console.add_property', { siteUrl: 'sc-domain:new.de' })).rejects.toMatchObject({ code: 'data_conflict' })
+    await expect(f.runAs(ADA, 'search_console.add_property', { siteUrl: 'sc-domain:other.de' })).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(f.runAs(ADA, 'search_console.add_property', { siteUrl: 'https://half.de/' })).rejects.toMatchObject({ code: 'permission_denied' })
+  })
+
+  it('disconnect: removes the admin’s sign-in, names the properties that stop syncing, keeps the numbers', async () => {
+    const f = await fixture()
+    await seed(f.store, f.ids[0])
+    f.google.signIn('u-ada', 'ada@k.de')
+    expect(await f.runAs(ADA, 'search_console.disconnect')).toEqual({ disconnected: true, properties: ['sc-domain:k.de'] })
+    expect(await f.runAs(ADA, 'search_console.disconnect')).toEqual({ disconnected: false, properties: ['sc-domain:k.de'] })
+    expect((await f.store.pages(f.ids[0])).length).toBe(2)
+  })
+
+  it('sync_now only asks: every property is queued for the background tick, a running one says so; nothing talks to Google', async () => {
+    const f = await fixture({ properties: 2 })
+    await f.store.beginSync(f.ids[1], NOW)
     expect(await f.run('search_console.sync_now', {})).toEqual({
-      results: [{ siteUrl: 'sc-domain:k.de', status: 'failed', error: 'Search Console sign-in is no longer valid (connect Search Console again): x' }],
+      results: [
+        { siteUrl: 'sc-domain:k.de', status: 'queued' },
+        { siteUrl: 'sc-domain:k1.de', status: 'running' },
+      ],
     })
-    const working: SearchConsoleClient = { ...noClient, searchAnalytics: async () => [] }
-    f.deps.clientFor = () => working
-    expect(await f.run('search_console.sync_now', { siteUrl: 'sc-domain:k.de' })).toEqual({
-      results: [{ siteUrl: 'sc-domain:k.de', status: 'synced', kind: 'backfill', from: '2025-08-09', to: '2026-12-08', days: 487, pageRows: 0, queryRows: 0 }],
-    })
+    expect((await f.store.property(f.ids[0]))!).toMatchObject({ syncRequestedAt: NOW, lastSync: null })
+    expect((await f.store.property(f.ids[1]))!.syncRequestedAt).toEqual(NOW)
+    expect(await f.run('search_console.sync_now', { siteUrl: 'sc-domain:k.de' })).toEqual({ results: [{ siteUrl: 'sc-domain:k.de', status: 'queued' }] })
   })
 
   it('sync_now with nothing connected is not_configured', async () => {

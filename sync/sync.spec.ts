@@ -2,7 +2,7 @@ import type { SearchAnalyticsRequest, SearchAnalyticsRow, SearchConsoleClient } 
 import { describe, expect, it } from 'vitest'
 import { SearchConsoleApiError } from '../api/client'
 import { InMemorySearchConsoleStore } from '../memory-store'
-import { syncAll, syncProperty, type SyncDeps } from './sync'
+import { syncProperty, type SyncDeps } from './sync'
 
 const NOW = new Date('2026-12-09T10:00:00Z') // Google's yesterday: 2026-12-08
 
@@ -116,6 +116,18 @@ describe('Search Console sync', () => {
     expect(await syncProperty(f.deps, f.prop.id)).toMatchObject({ status: 'synced' })
   })
 
+  it('a property whose connection cannot give a client fails that sync (recorded), it is not left running', async () => {
+    const f = await fixture()
+    const deps: SyncDeps = {
+      ...f.deps,
+      clientFor: () => {
+        throw new Error('Search Console connection "x" is not google:<owner id>')
+      },
+    }
+    await expect(syncProperty(deps, f.prop.id)).rejects.toThrow(/not google:<owner id>/)
+    expect((await f.store.property(f.prop.id))!.lastSync).toMatchObject({ status: 'failed', error: 'Search Console connection "x" is not google:<owner id>' })
+  })
+
   it('a row Google returns for another day than asked fails loud', async () => {
     const f = await fixture()
     const wrong: SearchConsoleClient = {
@@ -123,15 +135,5 @@ describe('Search Console sync', () => {
       searchAnalytics: async (_s, req) => [{ keys: req.dimensions.map((d) => (d === 'date' ? '1999-01-01' : 'x')), clicks: 1, impressions: 1, position: 1 }],
     }
     await expect(syncProperty({ ...f.deps, clientFor: () => wrong }, f.prop.id)).rejects.toThrow(/row of 1999-01-01/)
-  })
-
-  it('syncAll runs every property; one failing does not stop the others', async () => {
-    const f = await fixture({ failOn: '2025-08-09' })
-    const other = await f.store.addProperty({ siteUrl: 'https://other.de/', connectionId: 'conn-2', queryDimensions: { country: false, device: false } }, NOW)
-    const good = fakeClient()
-    const deps: SyncDeps = { ...f.deps, clientFor: (p) => (p.id === other.id ? good.client : f.fake.client) }
-    const out = await syncAll(deps)
-    expect(out.map((o) => o.status)).toEqual(['failed', 'synced'])
-    expect(out[0]).toMatchObject({ propertyId: f.prop.id, error: 'Search Console quota reached: daily limit' })
   })
 })

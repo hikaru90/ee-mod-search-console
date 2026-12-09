@@ -3,9 +3,8 @@ import { SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_NAMESPACE, SEARCH_CONSOLE_TOOL
 
 /**
  * Search Console (plan/phase-seo-modules.md §2): an official module, off until a company switches it
- * on and connects its Google account. Needs no other module; reads our pages through the Website
- * tools when linking URLs (not yet). search_console.connect is not listed until the host OAuth
- * service exists (types.ts SEARCH_CONSOLE_PENDING_TOOLS).
+ * on and an admin connects the company's Google account (host OAuth service). Needs no other module;
+ * reads our pages through the Website tools when linking URLs (not yet).
  */
 export const searchConsoleManifest: ModuleManifest = {
   id: SEARCH_CONSOLE_MODULE_ID,

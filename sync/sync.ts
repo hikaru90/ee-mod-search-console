@@ -73,11 +73,11 @@ export async function syncProperty(deps: SyncDeps, propertyId: string): Promise<
   if (!property) throw new Error(`No Search Console property ${propertyId}`)
   if (!(await deps.store.beginSync(propertyId, deps.now()))) return { status: 'busy', propertyId }
   const window = syncWindow(deps.now(), property.syncedThrough)
-  const client = deps.clientFor(property)
   let days = 0
   let pageRows = 0
   let queryRows = 0
   try {
+    const client = deps.clientFor(property)
     for (const day of daysBetween(window.from, window.to)) {
       const { pages, queries } = await pullDay(client, property, day)
       await deps.store.replaceDay(propertyId, day, pages, queries)
@@ -92,22 +92,4 @@ export async function syncProperty(deps: SyncDeps, propertyId: string): Promise<
   }
   await deps.store.finishSync(propertyId, { status: 'ok' }, deps.now())
   return { status: 'synced', propertyId, window, days, pageRows, queryRows }
-}
-
-export type SyncAllOutcome = SyncOutcome | { status: 'failed'; propertyId: string; error: string }
-
-/**
- * Every property, one after the other (the daily run). One property's failure does not stop the
- * others; it is recorded on that property and returned in its outcome.
- */
-export async function syncAll(deps: SyncDeps): Promise<SyncAllOutcome[]> {
-  const out: SyncAllOutcome[] = []
-  for (const p of await deps.store.properties()) {
-    try {
-      out.push(await syncProperty(deps, p.id))
-    } catch (err) {
-      out.push({ status: 'failed', propertyId: p.id, error: err instanceof Error ? err.message : String(err) })
-    }
-  }
-  return out
 }
