@@ -214,6 +214,7 @@ describe('search console tools', () => {
     await seed(f.store, f.ids[0])
     expect(await f.run('search_console.top_queries', { days: 7 })).toEqual({
       siteUrl: 'sc-domain:k.de',
+      engine: 'google',
       range: { from: '2026-12-02', to: '2026-12-08' },
       page: null,
       queries: [
@@ -252,6 +253,7 @@ describe('search console tools', () => {
     await seed(f.store, f.ids[0])
     expect(await f.run('search_console.page_report', { page: A, days: 7 })).toEqual({
       siteUrl: 'sc-domain:k.de',
+      engine: 'google',
       page: A,
       range: { from: '2026-12-02', to: '2026-12-08' },
       totals: { clicks: 40, impressions: 300, ctr: 40 / 300, position: (400 + 400) / 300 },
@@ -309,6 +311,7 @@ describe('search console tools', () => {
     await seed(f.store, f.ids[0])
     expect(await f.run('search_console.top_pages', { days: 7 })).toEqual({
       siteUrl: 'sc-domain:k.de',
+      engine: 'google',
       range: { from: '2026-12-02', to: '2026-12-08' },
       pages: [
         { page: A, clicks: 40, impressions: 300, ctr: 40 / 300, position: 800 / 300 },
