@@ -32,6 +32,7 @@ function fakeOAuth(opts: { configured?: boolean } = {}) {
         missing: opts.configured === false ? ['GOOGLE_OAUTH_CLIENT_ID'] : [],
         usesFormerNames: false,
         conflict: null,
+        source: opts.configured === false ? null : 'server',
       },
     ],
     start: async (input) => {
