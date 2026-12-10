@@ -7,6 +7,7 @@
   import type { PageProps } from '$lib/module-kit/types'
   import { m } from '$lib/paraglide/messages.js'
   import { docTitle } from '$lib/shell/title'
+  import { joinEngines } from '../../../joined'
 
   /**
    * Search Console (plan/phase-seo-modules.md §2): connect Google, add the property, the last sync,
@@ -37,24 +38,11 @@
     { id: 'both', label: () => m.search_console_view_both() },
   ] as const
 
-  type Row = { clicks: number; impressions: number; position: number | null }
-  type Side = Row | null
-  /** One row per query/page across both engines; a missing side stays null (a dash), never summed. */
-  function joined<T extends Row>(g: T[], b: T[], key: (r: T) => string): Array<{ key: string; google: Side; bing: Side }> {
-    const rows = new Map<string, { key: string; google: Side; bing: Side }>()
-    for (const r of g) rows.set(key(r), { key: key(r), google: r, bing: null })
-    for (const r of b) {
-      const have = rows.get(key(r))
-      if (have) have.bing = r
-      else rows.set(key(r), { key: key(r), google: null, bing: r })
-    }
-    return [...rows.values()]
-  }
   const bothTables = $derived(
     data.both
       ? [
-          { title: m.search_console_top_queries(), head: m.search_console_col_query(), id: 'queries', rows: joined(data.both.google.queries, data.both.bing.queries, (r) => r.query) },
-          { title: m.search_console_top_pages(), head: m.search_console_col_page(), id: 'pages', rows: joined(data.both.google.pages, data.both.bing.pages, (r) => r.page) },
+          { title: m.search_console_top_queries(), head: m.search_console_col_query(), id: 'queries', rows: joinEngines(data.both.google.queries, data.both.bing.queries, (r) => r.query) },
+          { title: m.search_console_top_pages(), head: m.search_console_col_page(), id: 'pages', rows: joinEngines(data.both.google.pages, data.both.bing.pages, (r) => r.page) },
         ]
       : [],
   )
