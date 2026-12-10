@@ -80,7 +80,9 @@
     {#if !data.status.google.configured}
       <p class="text-xs text-foreground/70">
         {m.search_console_google_not_set_up()}
-        <a class="underline underline-offset-2 hover:text-foreground" href="/settings/sign-in-apps">{m.settings_sign_in_apps_title()}</a>
+        {#if !data.shell?.hosted}
+          <a class="underline underline-offset-2 hover:text-foreground" href="/settings/sign-in-apps">{m.settings_sign_in_apps_title()}</a>
+        {/if}
       </p>
     {:else if !data.admin}
       {#if data.status.properties.length === 0}<p class="text-xs text-foreground/70">{m.search_console_admin_only()}</p>{/if}
