@@ -33,6 +33,8 @@ function fakeOAuth(opts: { configured?: boolean } = {}) {
         usesFormerNames: false,
         conflict: null,
         source: opts.configured === false ? null : 'server',
+        via: opts.configured === false ? null : 'own',
+        relayReason: opts.configured === false ? 'No makers’ hub is configured on this server.' : null,
       },
     ],
     start: async (input) => {
