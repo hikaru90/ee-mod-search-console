@@ -12,6 +12,7 @@ const at = (ms: number) => new Date(NOW.getTime() + ms)
 const prop = (over: Partial<SearchConsoleProperty> = {}): SearchConsoleProperty => ({
   id: 'p',
   siteUrl: 'sc-domain:k.de',
+  engine: 'google',
   connectionId: 'google:u1',
   queryDimensions: { country: false, device: false },
   syncedFrom: null,
@@ -45,9 +46,9 @@ describe('Search Console sync schedule', () => {
 
   it('runDueSyncs syncs the due properties one after the other; one failing does not stop the others', async () => {
     const store = new InMemorySearchConsoleStore()
-    const failing = await store.addProperty({ siteUrl: 'https://a.de/', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, NOW)
-    const good = await store.addProperty({ siteUrl: 'https://b.de/', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, NOW)
-    const done = await store.addProperty({ siteUrl: 'https://c.de/', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, NOW)
+    const failing = await store.addProperty({ engine: 'google', siteUrl: 'https://a.de/', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, NOW)
+    const good = await store.addProperty({ engine: 'google', siteUrl: 'https://b.de/', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, NOW)
+    const done = await store.addProperty({ engine: 'google', siteUrl: 'https://c.de/', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, NOW)
     await store.beginSync(done.id, at(-1 * H))
     await store.finishSync(done.id, { status: 'ok' }, at(-1 * H))
 

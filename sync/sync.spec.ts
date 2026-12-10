@@ -36,12 +36,12 @@ function fakeClient(opts: { failOn?: string } = {}) {
 async function fixture(opts: { failOn?: string; country?: boolean; device?: boolean } = {}) {
   const store = new InMemorySearchConsoleStore()
   const prop = await store.addProperty(
-    { siteUrl: 'sc-domain:k.de', connectionId: 'conn-1', queryDimensions: { country: opts.country ?? false, device: opts.device ?? false } },
+    { engine: 'google', siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: { country: opts.country ?? false, device: opts.device ?? false } },
     NOW,
   )
   const fake = fakeClient(opts)
   let now = NOW
-  const deps: SyncDeps = { now: () => now, store, clientFor: () => fake.client }
+  const deps: SyncDeps = { now: () => now, store, clientFor: () => fake.client, bingClient: async () => { throw new Error('no Bing in this spec') } }
   return { store, prop, fake, deps, setNow: (t: Date) => (now = t) }
 }
 

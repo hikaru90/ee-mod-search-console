@@ -1,3 +1,4 @@
+import type { BingClient, BingSite } from './api/bing'
 import type { SearchConsoleClient, SearchConsoleSite } from './api/client'
 import type { SearchConsoleDeps, SearchConsoleOAuth } from './tools'
 import { describe, expect, it } from 'vitest'
@@ -7,6 +8,7 @@ import { KernelRegistry } from '$lib/kernel/registry'
 import type { ToolContext, ToolDescriptor } from '$lib/kernel/types'
 import type { OAuthGrant } from '$lib/server/oauth'
 import { OAuthError } from '$lib/server/oauth'
+import { BingApiError } from './api/bing'
 import { searchConsoleManifest } from './manifest'
 import { InMemorySearchConsoleStore } from './memory-store'
 import { createSearchConsoleTools } from './tools'
@@ -65,13 +67,25 @@ const q = (day: string, page: string, query: string, clicks: number, impressions
   position,
 })
 
-async function fixture(opts: { properties?: number; configured?: boolean; sites?: SearchConsoleSite[] } = {}) {
+async function fixture(opts: { properties?: number; configured?: boolean; sites?: SearchConsoleSite[]; bingSites?: BingSite[] } = {}) {
   const store = new InMemorySearchConsoleStore()
   const ids: string[] = []
   for (let n = 0; n < (opts.properties ?? 1); n++)
-    ids.push((await store.addProperty({ siteUrl: n === 0 ? 'sc-domain:k.de' : `sc-domain:k${n}.de`, connectionId: 'google:u-ada', queryDimensions: { country: true, device: false } }, NOW)).id)
+    ids.push((await store.addProperty({ engine: 'google', siteUrl: n === 0 ? 'sc-domain:k.de' : `sc-domain:k${n}.de`, connectionId: 'google:u-ada', queryDimensions: { country: true, device: false } }, NOW)).id)
   const google = fakeOAuth({ configured: opts.configured })
   const sitesAsked: string[] = []
+  /** Bing, faked: the one key it accepts ('good-key') and the sites that key sees. */
+  const bingKeysTried: string[] = []
+  const bingWith = (apiKey: string): BingClient => ({
+    userSites: async () => {
+      bingKeysTried.push(apiKey)
+      if (apiKey !== 'good-key') throw new BingApiError('auth', 'Bing refused the API key (create a new one in Bing Webmaster Tools → Settings → API access): Invalid API key', 401)
+      return opts.bingSites ?? []
+    },
+    queryStats: async () => [],
+    pageStats: async () => [],
+    pageQueryStats: async () => [],
+  })
   const deps: SearchConsoleDeps = {
     now: () => NOW,
     store,
@@ -84,11 +98,18 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
         return opts.sites ?? []
       },
     }),
+    bingClientWithKey: bingWith,
+    sealBingKey: async (apiKey) => `sealed(${apiKey})`,
+    bingClient: async () => {
+      const c = await store.bingConnection()
+      if (!c) throw new Error('Bing Webmaster Tools is not connected (search_console.bing_connect)')
+      return bingWith(c.apiKeySealed.slice('sealed('.length, -1))
+    },
   }
   const tools = createSearchConsoleTools(async () => deps)
   const runAs = (ctx: ToolContext, name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ctx, input)
   const run = (name: string, input: unknown = {}) => runAs(ANNA, name, input)
-  return { store, ids, deps, tools, run, runAs, google, sitesAsked }
+  return { store, ids, deps, tools, run, runAs, google, sitesAsked, bingKeysTried }
 }
 
 const A = 'https://k.de/a'
@@ -119,12 +140,17 @@ describe('search console module definition', () => {
       'search_console.add_property',
       'search_console.disconnect',
       'search_console.sync_now',
+      'search_console.bing_connect',
+      'search_console.bing_disconnect',
     ])
     expect(tools.filter((t) => (t.permission as { roles: string[] }).roles.length === 1).map((t) => t.name)).toEqual([
       'search_console.connect',
       'search_console.sites',
       'search_console.add_property',
       'search_console.disconnect',
+      'search_console.bing_connect',
+      'search_console.bing_sites',
+      'search_console.bing_disconnect',
     ])
   })
 
@@ -145,6 +171,7 @@ describe('search console tools', () => {
     expect(await f.run('search_console.status')).toEqual({
       google: { configured: false, missing: ['GOOGLE_OAUTH_CLIENT_ID'] },
       you: { connected: false, account: null },
+      bing: { connected: false, connectedBy: null, connectedAt: null },
       properties: [],
     })
     // An agent has no Google sign-in of its own.
@@ -161,8 +188,10 @@ describe('search console tools', () => {
     expect(await f.runAs(ADA, 'search_console.status')).toEqual({
       google: { configured: true, missing: [] },
       you: { connected: true, account: 'ada@k.de' },
+      bing: { connected: false, connectedBy: null, connectedAt: null },
       properties: [
         {
+          engine: 'google',
           siteUrl: 'sc-domain:k.de',
           account: 'ada@k.de',
           connected: true,
@@ -333,6 +362,7 @@ describe('search console tools', () => {
     await expect(f.runAs(ADA, 'search_console.add_property', { siteUrl: 'sc-domain:new.de' })).rejects.toMatchObject({ code: 'not_configured' })
     f.google.signIn('u-ada', 'ada@k.de')
     expect(await f.runAs(ADA, 'search_console.add_property', { siteUrl: 'sc-domain:new.de', device: true })).toEqual({
+      engine: 'google',
       siteUrl: 'sc-domain:new.de',
       queryDimensions: { country: false, device: true },
       sync: 'queued',
@@ -358,16 +388,108 @@ describe('search console tools', () => {
     await f.store.beginSync(f.ids[1], NOW)
     expect(await f.run('search_console.sync_now', {})).toEqual({
       results: [
-        { siteUrl: 'sc-domain:k.de', status: 'queued' },
-        { siteUrl: 'sc-domain:k1.de', status: 'running' },
+        { engine: 'google', siteUrl: 'sc-domain:k.de', status: 'queued' },
+        { engine: 'google', siteUrl: 'sc-domain:k1.de', status: 'running' },
       ],
     })
     expect((await f.store.property(f.ids[0]))!).toMatchObject({ syncRequestedAt: NOW, lastSync: null })
     expect((await f.store.property(f.ids[1]))!.syncRequestedAt).toEqual(NOW)
-    expect(await f.run('search_console.sync_now', { siteUrl: 'sc-domain:k.de' })).toEqual({ results: [{ siteUrl: 'sc-domain:k.de', status: 'queued' }] })
+    expect(await f.run('search_console.sync_now', { siteUrl: 'sc-domain:k.de' })).toEqual({ results: [{ engine: 'google', siteUrl: 'sc-domain:k.de', status: 'queued' }] })
   })
 
   it('sync_now with nothing connected is not_configured', async () => {
     await expect((await fixture({ properties: 0 })).run('search_console.sync_now', {})).rejects.toMatchObject({ code: 'not_configured' })
+  })
+})
+
+describe('search console tools: Bing', () => {
+  const BING_SITES: BingSite[] = [
+    { siteUrl: 'https://k.de/', verified: true },
+    { siteUrl: 'https://half.de/', verified: false },
+  ]
+
+  it('bing_connect: checks the key with Bing, refuses a key Bing rejects, stores only the sealed key', async () => {
+    const f = await fixture({ properties: 0, bingSites: BING_SITES })
+    await expect(f.runAs(ADA, 'search_console.bing_connect', { apiKey: 'bad-key' })).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(await f.store.bingConnection()).toBeNull()
+    expect(await f.runAs(ADA, 'search_console.bing_connect', { apiKey: 'good-key' })).toEqual({
+      connected: true,
+      sites: [
+        { siteUrl: 'https://half.de/', verified: false, added: false },
+        { siteUrl: 'https://k.de/', verified: true, added: false },
+      ],
+    })
+    expect(await f.store.bingConnection()).toEqual({ apiKeySealed: 'sealed(good-key)', connectedBy: 'u-ada', connectedAt: NOW })
+    await expect(f.run('search_console.bing_connect', { apiKey: '' })).rejects.toThrow()
+    await expect(f.runAs(AGENT, 'search_console.bing_connect', { apiKey: 'good-key' })).rejects.toMatchObject({ code: 'no_person' })
+  })
+
+  it('status shows the Bing connection; bing_sites asks Bing with the stored key; before connecting not_configured', async () => {
+    const f = await fixture({ properties: 0, bingSites: BING_SITES })
+    await expect(f.runAs(ADA, 'search_console.bing_sites')).rejects.toMatchObject({ code: 'not_configured' })
+    await f.runAs(ADA, 'search_console.bing_connect', { apiKey: 'good-key' })
+    expect(await f.run('search_console.status')).toMatchObject({ bing: { connected: true, connectedBy: 'u-ada', connectedAt: NOW.toISOString() } })
+    expect(await f.runAs(ADA, 'search_console.bing_sites')).toEqual({
+      sites: [
+        { siteUrl: 'https://half.de/', verified: false, added: false },
+        { siteUrl: 'https://k.de/', verified: true, added: false },
+      ],
+    })
+    expect(f.bingKeysTried).toEqual(['good-key', 'good-key'])
+  })
+
+  it('add_property engine bing: only a verified site the key sees; one site URL for one engine', async () => {
+    const f = await fixture({ properties: 1, bingSites: [...BING_SITES, { siteUrl: 'sc-domain:k.de', verified: true }] })
+    await expect(f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://k.de/' })).rejects.toMatchObject({ code: 'not_configured' })
+    await f.runAs(ADA, 'search_console.bing_connect', { apiKey: 'good-key' })
+    expect(await f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://k.de/' })).toEqual({
+      engine: 'bing',
+      siteUrl: 'https://k.de/',
+      queryDimensions: { country: false, device: false },
+      sync: 'queued',
+    })
+    expect((await f.store.properties()).find((p) => p.engine === 'bing')).toMatchObject({ siteUrl: 'https://k.de/', connectionId: 'bing:u-ada' })
+    await expect(f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://half.de/' })).rejects.toMatchObject({ code: 'permission_denied' })
+    await expect(f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://none.de/' })).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://k.de/' })).rejects.toMatchObject({ code: 'data_conflict' })
+    await expect(f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'sc-domain:k.de' })).rejects.toMatchObject({
+      code: 'data_conflict',
+      message: expect.stringContaining('already added for google'),
+    })
+    await expect(f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://half.de/', country: true })).rejects.toMatchObject({ code: 'invalid_input' })
+  })
+
+  it('status, reads and sync_now carry the engine; engine picks the property; more than one left is refused naming them', async () => {
+    const f = await fixture({ properties: 1, bingSites: BING_SITES })
+    await f.runAs(ADA, 'search_console.bing_connect', { apiKey: 'good-key' })
+    await f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://k.de/' })
+    const status = (await f.run('search_console.status')) as { properties: Array<{ engine: string; connected: boolean; account: string | null }> }
+    expect(status.properties.find((p) => p.engine === 'bing')).toMatchObject({ connected: true, account: null })
+
+    const err = await f.run('search_console.top_pages', {}).catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'invalid_input' })
+    expect((err as Error).message).toContain('https://k.de/ (bing)')
+    expect((err as Error).message).toContain('sc-domain:k.de (google)')
+    expect(await f.run('search_console.top_pages', { engine: 'bing' })).toMatchObject({ engine: 'bing', siteUrl: 'https://k.de/', pages: [] })
+    expect(await f.run('search_console.top_queries', { engine: 'google' })).toMatchObject({ engine: 'google', siteUrl: 'sc-domain:k.de' })
+    expect(await f.run('search_console.changes', { siteUrl: 'https://k.de/' })).toMatchObject({ engine: 'bing' })
+    await expect(f.run('search_console.top_pages', { siteUrl: 'https://k.de/', engine: 'google' })).rejects.toMatchObject({ code: 'invalid_input' })
+
+    expect(await f.run('search_console.sync_now', { engine: 'bing' })).toEqual({ results: [{ engine: 'bing', siteUrl: 'https://k.de/', status: 'queued' }] })
+  })
+
+  it('bing_disconnect: deletes the sealed key, names the Bing properties that stop syncing, keeps the numbers; Google untouched', async () => {
+    const f = await fixture({ properties: 1, bingSites: BING_SITES })
+    await f.runAs(ADA, 'search_console.bing_connect', { apiKey: 'good-key' })
+    await f.runAs(ADA, 'search_console.add_property', { engine: 'bing', siteUrl: 'https://k.de/' })
+    const bingId = (await f.store.properties()).find((p) => p.engine === 'bing')!.id
+    await seed(f.store, bingId)
+    expect(await f.runAs(ADA, 'search_console.bing_disconnect')).toEqual({ disconnected: true, properties: ['https://k.de/'] })
+    expect(await f.runAs(ADA, 'search_console.bing_disconnect')).toEqual({ disconnected: false, properties: ['https://k.de/'] })
+    expect(await f.store.bingConnection()).toBeNull()
+    expect((await f.store.pages(bingId)).length).toBe(2)
+    // The Google disconnect names only Google properties.
+    f.google.signIn('u-ada', 'ada@k.de')
+    expect(await f.runAs(ADA, 'search_console.disconnect')).toEqual({ disconnected: true, properties: ['sc-domain:k.de'] })
   })
 })

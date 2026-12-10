@@ -29,10 +29,11 @@ export function describeSearchConsoleStore(name: string, fresh: () => Promise<Se
   describe(`SearchConsoleStore contract: ${name}`, () => {
     it('adds properties (sorted by site), refuses a site twice, reads one back', async () => {
       const s = await fresh()
-      const b = await s.addProperty({ siteUrl: 'sc-domain:b.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
-      await s.addProperty({ siteUrl: 'sc-domain:a.de', connectionId: 'google:u2', queryDimensions: { country: false, device: true } }, AT)
+      const b = await s.addProperty({ engine: 'google', siteUrl: 'sc-domain:b.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
+      await s.addProperty({ engine: 'google', siteUrl: 'sc-domain:a.de', connectionId: 'google:u2', queryDimensions: { country: false, device: true } }, AT)
       expect(b).toEqual({
         id: b.id,
+        engine: 'google',
         siteUrl: 'sc-domain:b.de',
         connectionId: 'google:u1',
         queryDimensions: dims,
@@ -44,12 +45,12 @@ export function describeSearchConsoleStore(name: string, fresh: () => Promise<Se
       })
       expect((await s.properties()).map((p) => p.siteUrl)).toEqual(['sc-domain:a.de', 'sc-domain:b.de'])
       expect(await s.property(b.id)).toEqual(b)
-      await expect(s.addProperty({ siteUrl: 'sc-domain:b.de', connectionId: 'google:u3', queryDimensions: dims }, AT)).rejects.toThrow(/already added/)
+      await expect(s.addProperty({ engine: 'google', siteUrl: 'sc-domain:b.de', connectionId: 'google:u3', queryDimensions: dims }, AT)).rejects.toThrow(/already added/)
     })
 
     it('a sync request is kept until a sync begins; a running sync blocks another until it is stale', async () => {
       const s = await fresh()
-      const p = await s.addProperty({ siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
+      const p = await s.addProperty({ engine: 'google', siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
       await s.requestSync(p.id, AT)
       await s.requestSync(p.id, later(1000)) // the earlier request is kept
       expect((await s.property(p.id))!.syncRequestedAt).toEqual(AT)
@@ -80,15 +81,15 @@ export function describeSearchConsoleStore(name: string, fresh: () => Promise<Se
       const unknown = '00000000-0000-4000-8000-000000000000'
       await expect(s.requestSync(unknown, AT)).rejects.toThrow(/No Search Console property/)
       await expect(s.beginSync(unknown, AT)).rejects.toThrow(/No Search Console property/)
-      const p = await s.addProperty({ siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
+      const p = await s.addProperty({ engine: 'google', siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
       await expect(s.finishSync(p.id, { status: 'ok' }, AT)).rejects.toThrow(/no sync to finish/)
       expect(await s.property(unknown)).toBeNull()
     })
 
     it('replaceDay replaces both daily tables of that day, widens the stored range, keeps first-seen days', async () => {
       const s = await fresh()
-      const p = await s.addProperty({ siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
-      const other = await s.addProperty({ siteUrl: 'sc-domain:o.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
+      const p = await s.addProperty({ engine: 'google', siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
+      const other = await s.addProperty({ engine: 'google', siteUrl: 'sc-domain:o.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
       await s.replaceDay(other.id, '2026-12-01', [pr('2026-12-01', A, 99, 999, 1)], [qr('2026-12-01', A, 'x', 99, 999, 1)])
 
       await s.replaceDay(p.id, '2026-12-05', [pr('2026-12-05', A, 10, 100, 5), pr('2026-12-05', B, 4, 40, 2)], [
@@ -140,12 +141,33 @@ export function describeSearchConsoleStore(name: string, fresh: () => Promise<Se
 
     it('replaceDay refuses a row of another day and changes nothing', async () => {
       const s = await fresh()
-      const p = await s.addProperty({ siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
+      const p = await s.addProperty({ engine: 'google', siteUrl: 'sc-domain:k.de', connectionId: 'google:u1', queryDimensions: dims }, AT)
       await s.replaceDay(p.id, '2026-12-05', [pr('2026-12-05', A, 10, 100, 5)], [])
       await expect(s.replaceDay(p.id, '2026-12-05', [pr('2026-12-05', A, 1, 1, 1)], [qr('2026-12-04', A, 'x', 1, 1, 1)])).rejects.toThrow(
         /Row of 2026-12-04 given to replaceDay\(2026-12-05\)/,
       )
       expect(await s.pageSums(p.id, { from: '2026-12-05', to: '2026-12-05' })).toEqual([{ key: A, clicks: 10, impressions: 100, positionWeight: 500 }])
+    })
+
+    it('a Bing property is told apart by engine; a site URL taken by the other engine is refused (old unique site_url)', async () => {
+      const s = await fresh()
+      const b = await s.addProperty({ engine: 'bing', siteUrl: 'https://k.de/', connectionId: 'bing:u1', queryDimensions: { country: false, device: false } }, AT)
+      expect(b).toMatchObject({ engine: 'bing', siteUrl: 'https://k.de/', connectionId: 'bing:u1' })
+      expect((await s.property(b.id))!.engine).toBe('bing')
+      await expect(
+        s.addProperty({ engine: 'google', siteUrl: 'https://k.de/', connectionId: 'google:u1', queryDimensions: dims }, AT),
+      ).rejects.toThrow(/already added/)
+    })
+
+    it('keeps one Bing connection: set replaces, delete reports whether there was one', async () => {
+      const s = await fresh()
+      expect(await s.bingConnection()).toBeNull()
+      await s.setBingConnection({ apiKeySealed: 'sealed-1', connectedBy: 'u1', connectedAt: AT })
+      await s.setBingConnection({ apiKeySealed: 'sealed-2', connectedBy: 'u2', connectedAt: later(1000) })
+      expect(await s.bingConnection()).toEqual({ apiKeySealed: 'sealed-2', connectedBy: 'u2', connectedAt: later(1000) })
+      expect(await s.deleteBingConnection()).toBe(true)
+      expect(await s.deleteBingConnection()).toBe(false)
+      expect(await s.bingConnection()).toBeNull()
     })
   })
 }

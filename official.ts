@@ -1,7 +1,7 @@
 // Search Console as an official module (plan/phase-seo-modules.md §2): built by scripts/module-build
 // into modules-dist/search-console/<version>/ and loaded by the core's module host. Its tables are its
 // own (migrations/, schema mod_search_console, reached through ctx.db()); Google sign-in goes through
-// the host OAuth service (ctx.oauth). Its page /m/search-console is routes/, a client of its tools.
+// the host OAuth service (ctx.oauth); the Bing API key is sealed by the host (ctx.secrets). Display name: SEO. Its page /m/search-console is routes/, a client of its tools.
 // start() arms the sync tick (every minute, outside any request): while the module is on, every due
 // property syncs in the background (sync/schedule.ts: never synced, asked for by sync_now, or the
 // daily run). stop() clears it.

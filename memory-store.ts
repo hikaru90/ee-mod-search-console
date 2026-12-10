@@ -11,6 +11,7 @@ import {
   type SearchConsoleProperty,
   type SearchConsoleStore,
   type Sums,
+  type BingConnection,
 } from './types'
 
 /** Code-point order, as Postgres sorts with COLLATE "C". */
@@ -23,6 +24,7 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
   readonly queryRows = new Map<string, QueryDayRow[]>()
   readonly pageIndex = new Map<string, Map<string, PageRecord>>() // propertyId → url → record
   private seq = 0
+  bing: BingConnection | null = null
 
   private prop(id: string): SearchConsoleProperty {
     const p = this.props.find((x) => x.id === id)
@@ -41,9 +43,11 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
     return p ? this.copy(p) : null
   }
   async addProperty(input: AddPropertyInput, at: Date) {
+    // Any engine: the old UNIQUE (site_url) still holds (migrations/0002_bing.sql).
     if (this.props.some((p) => p.siteUrl === input.siteUrl)) throw new Error(`Search Console property ${input.siteUrl} is already added`)
     const p: SearchConsoleProperty = {
       id: `prop-${++this.seq}`,
+      engine: input.engine,
       siteUrl: input.siteUrl,
       connectionId: input.connectionId,
       queryDimensions: { ...input.queryDimensions },
@@ -120,5 +124,16 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
   }
   async pages(propertyId: string) {
     return [...(this.pageIndex.get(propertyId)?.values() ?? [])].map((r) => ({ ...r })).sort((a, b) => cmp(a.url, b.url))
+  }
+  async bingConnection() {
+    return this.bing ? { ...this.bing } : null
+  }
+  async setBingConnection(c: BingConnection) {
+    this.bing = { ...c }
+  }
+  async deleteBingConnection() {
+    const had = this.bing !== null
+    this.bing = null
+    return had
   }
 }

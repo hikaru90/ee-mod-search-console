@@ -8,8 +8,12 @@ describe('Search Console connection ids', () => {
     // An owner id may itself hold a colon.
     expect(connectionOf(connectionIdOf('a:b'))).toEqual({ provider: 'google', ownerId: 'a:b' })
   })
+  it('names the company Bing key with the admin who connected it', () => {
+    expect(connectionIdOf('u-anna', 'bing')).toBe('bing:u-anna')
+    expect(connectionOf('bing:u-anna')).toEqual({ provider: 'bing', ownerId: 'u-anna' })
+  })
   it('refuses what is not google:<owner id>', () => {
-    for (const bad of ['', 'u-anna', 'microsoft:u-anna', 'google:', 'google: '])
+    for (const bad of ['', 'u-anna', 'microsoft:u-anna', 'google:', 'google: ', 'bing:'])
       expect(() => connectionOf(bad)).toThrow(/is not google:<owner id>/)
     expect(() => connectionIdOf(' ')).toThrow(/needs the member/)
   })

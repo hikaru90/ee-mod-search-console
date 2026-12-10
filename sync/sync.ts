@@ -1,7 +1,9 @@
+import type { BingClient } from '../api/bing'
 import type { SearchAnalyticsDimension, SearchAnalyticsRow, SearchConsoleClient } from '../api/client'
 import type { Day, PageDayRow, QueryDayRow, SearchConsoleProperty, SearchConsoleStore } from '../types'
+import { pullBing } from './bing'
 import { daysBetween } from './days'
-import { syncWindow, type SyncWindow } from './window'
+import { lastCompleteDay, syncWindow, type SyncWindow } from './window'
 
 /**
  * One property's sync: the days of its window (window.ts), oldest first, one day at a time. Each
@@ -11,6 +13,10 @@ import { syncWindow, type SyncWindow } from './window'
  *
  * A failure stops the run at that day, is recorded on the property (search_console.status shows it)
  * and is thrown: nothing is skipped silently.
+ *
+ * A Bing property (engine 'bing') syncs differently: Bing answers its whole history (about 6 months)
+ * in every call, so each run stores every day Bing gives (sync/bing.ts), replacing what was stored for
+ * those days; the window is the first and last day Bing gave (Google's yesterday when Bing gave none).
  */
 
 export type SyncDeps = {
@@ -18,6 +24,8 @@ export type SyncDeps = {
   store: SearchConsoleStore
   /** The API client for a property, reading through its OAuth connection (host OAuth service). */
   clientFor: (property: SearchConsoleProperty) => SearchConsoleClient
+  /** The Bing client on the company's Bing key; rejects (not connected) when there is none. */
+  bingClient: () => Promise<BingClient>
 }
 
 export type SyncOutcome =
@@ -72,6 +80,7 @@ export async function syncProperty(deps: SyncDeps, propertyId: string): Promise<
   const property = await deps.store.property(propertyId)
   if (!property) throw new Error(`No Search Console property ${propertyId}`)
   if (!(await deps.store.beginSync(propertyId, deps.now()))) return { status: 'busy', propertyId }
+  if (property.engine === 'bing') return syncBing(deps, property)
   const window = syncWindow(deps.now(), property.syncedThrough)
   let days = 0
   let pageRows = 0
@@ -92,4 +101,31 @@ export async function syncProperty(deps: SyncDeps, propertyId: string): Promise<
   }
   await deps.store.finishSync(propertyId, { status: 'ok' }, deps.now())
   return { status: 'synced', propertyId, window, days, pageRows, queryRows }
+}
+
+async function syncBing(deps: SyncDeps, property: SearchConsoleProperty): Promise<SyncOutcome> {
+  let days = 0
+  let pageRows = 0
+  let queryRows = 0
+  let from: Day | null = null
+  let to: Day | null = null
+  try {
+    const byDay = await pullBing(await deps.bingClient(), property.siteUrl)
+    for (const [day, { pages, queries }] of byDay) {
+      await deps.store.replaceDay(property.id, day, pages, queries)
+      if (from === null || day < from) from = day
+      if (to === null || day > to) to = day
+      days += 1
+      pageRows += pages.length
+      queryRows += queries.length
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    await deps.store.finishSync(property.id, { status: 'failed', error: message }, deps.now())
+    throw err
+  }
+  await deps.store.finishSync(property.id, { status: 'ok' }, deps.now())
+  const none = lastCompleteDay(deps.now())
+  const window: SyncWindow = { kind: property.syncedThrough === null ? 'backfill' : 'incremental', from: from ?? none, to: to ?? none }
+  return { status: 'synced', propertyId: property.id, window, days, pageRows, queryRows }
 }

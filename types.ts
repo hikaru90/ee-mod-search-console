@@ -31,7 +31,19 @@ export const SEARCH_CONSOLE_TOOL_NAMES = [
   'search_console.top_pages',
   'search_console.page_report',
   'search_console.changes',
+  'search_console.bing_connect',
+  'search_console.bing_sites',
+  'search_console.bing_disconnect',
 ] as const
+
+/** The search engines a property reads from: Google Search Console or Bing Webmaster Tools. */
+export const SEARCH_ENGINES = ['google', 'bing'] as const
+export type SearchEngine = (typeof SEARCH_ENGINES)[number]
+
+/** The name of the Bing Webmaster API key in the module's sealed secrets (ctx.secrets). */
+export const BING_API_KEY_SECRET = 'bing-api-key'
+/** Bing keeps about 6 months; every Bing sync pulls all of it (Bing answers whole history per call). */
+export const BING_HISTORY_MONTHS = 6
 
 /** Where the Google sign-in sends the person back to (the module's page). */
 export const SEARCH_CONSOLE_PAGE = '/m/search-console'
@@ -64,9 +76,11 @@ export type SyncStatus = 'running' | 'ok' | 'failed'
 
 export type SearchConsoleProperty = {
   id: string
+  /** Which engine the numbers come from. Google rows are daily; Bing rows sit on the day Bing reports (coarser buckets, never split). */
+  engine: SearchEngine
   /** As Search Console names it: `sc-domain:example.com` or `https://example.com/`. */
   siteUrl: string
-  /** The host OAuth grant this property reads through: `google:<owner id>` (connection.ts). */
+  /** What this property reads through: `google:<owner id>` (host OAuth grant) or `bing:<admin id>` (the company's Bing key; connection.ts). */
   connectionId: string
   queryDimensions: QueryDimensions
   /** The earliest and latest day stored (null before the first day landed). */
@@ -111,7 +125,7 @@ export type PageRecord = {
   websitePageId: string | null
 }
 
-export type AddPropertyInput = { siteUrl: string; connectionId: string; queryDimensions: QueryDimensions }
+export type AddPropertyInput = { engine: SearchEngine; siteUrl: string; connectionId: string; queryDimensions: QueryDimensions }
 
 /**
  * The module's storage. The Postgres implementation (db-store.ts over the module's own schema
@@ -122,7 +136,7 @@ export type SearchConsoleStore = {
   /** Every property, by siteUrl (code-point order). */
   properties(): Promise<SearchConsoleProperty[]>
   property(id: string): Promise<SearchConsoleProperty | null>
-  /** Fails loud when the site is already added. Used by search_console.add_property. */
+  /** Fails loud when the site is already added (for any engine, until the old site_url unique constraint is dropped; migrations/0002). */
   addProperty(input: AddPropertyInput, at: Date): Promise<SearchConsoleProperty>
   /** Asks for a sync (search_console.sync_now); an earlier open request is kept. Fails loud on an unknown id. */
   requestSync(propertyId: string, at: Date): Promise<void>
@@ -147,4 +161,13 @@ export type SearchConsoleStore = {
   querySums(propertyId: string, range: DayRange, filter?: { page?: string }): Promise<KeyedSums[]>
   /** Every URL known for the property, by URL (code-point order). */
   pages(propertyId: string): Promise<PageRecord[]>
+  /** The company's Bing Webmaster connection (one per company), the API key still sealed; null when none. */
+  bingConnection(): Promise<BingConnection | null>
+  /** Stores (replaces) the company's Bing connection. */
+  setBingConnection(c: BingConnection): Promise<void>
+  /** Deletes it; false when there was none. The numbers stay. */
+  deleteBingConnection(): Promise<boolean>
 }
+
+/** The company's Bing Webmaster API key, sealed by the host (ctx.secrets), and who connected it when. */
+export type BingConnection = { apiKeySealed: string; connectedBy: string; connectedAt: Date }

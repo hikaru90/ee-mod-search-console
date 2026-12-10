@@ -11,6 +11,8 @@ import {
   type SearchConsoleProperty,
   type SearchConsoleStore,
   type SyncStatus,
+  type BingConnection,
+  type SearchEngine,
 } from './types'
 
 /**
@@ -23,6 +25,7 @@ import {
 
 type PropertyRow = {
   id: string
+  engine: SearchEngine
   site_url: string
   connection_id: string
   query_country: boolean
@@ -37,12 +40,13 @@ type PropertyRow = {
   created_at: Date
 }
 
-const PROPERTY_COLUMNS = `id::text, site_url, connection_id, query_country, query_device, synced_from::text, synced_through::text,
+const PROPERTY_COLUMNS = `id::text, engine, site_url, connection_id, query_country, query_device, synced_from::text, synced_through::text,
   sync_requested_at, sync_status, sync_started_at, sync_finished_at, sync_error, created_at`
 
 function toProperty(r: PropertyRow): SearchConsoleProperty {
   return {
     id: r.id,
+    engine: r.engine,
     siteUrl: r.site_url,
     connectionId: r.connection_id,
     queryDimensions: { country: r.query_country, device: r.query_device },
@@ -82,11 +86,12 @@ export class PgSearchConsoleStore implements SearchConsoleStore {
 
   async addProperty(input: AddPropertyInput, at: Date) {
     const [row] = await this.sql.unsafe<PropertyRow[]>(
-      `INSERT INTO property (site_url, connection_id, query_country, query_device, created_at)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (site_url) DO NOTHING
+      // No conflict target: the old UNIQUE (site_url) and the (engine, site_url) index both refuse a duplicate.
+      `INSERT INTO property (engine, site_url, connection_id, query_country, query_device, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT DO NOTHING
        RETURNING ${PROPERTY_COLUMNS}`,
-      [input.siteUrl, input.connectionId, input.queryDimensions.country, input.queryDimensions.device, at],
+      [input.engine, input.siteUrl, input.connectionId, input.queryDimensions.country, input.queryDimensions.device, at],
     )
     if (!row) throw new Error(`Search Console property ${input.siteUrl} is already added`)
     return toProperty(row)
@@ -213,5 +218,26 @@ export class PgSearchConsoleStore implements SearchConsoleStore {
       SELECT url, first_seen::text, website_page_id FROM page WHERE property_id = ${propertyId} ORDER BY url COLLATE "C"
     `
     return rows.map((r) => ({ url: r.url, firstSeen: r.first_seen, websitePageId: r.website_page_id }))
+  }
+
+  async bingConnection(): Promise<BingConnection | null> {
+    const [row] = await this.sql<{ api_key_sealed: string; connected_by: string; connected_at: Date }[]>`
+      SELECT api_key_sealed, connected_by, connected_at FROM bing_connection WHERE id = 1
+    `
+    return row ? { apiKeySealed: row.api_key_sealed, connectedBy: row.connected_by, connectedAt: row.connected_at } : null
+  }
+
+  async setBingConnection(c: BingConnection) {
+    await this.sql`
+      INSERT INTO bing_connection (id, api_key_sealed, connected_by, connected_at)
+      VALUES (1, ${c.apiKeySealed}, ${c.connectedBy}, ${c.connectedAt})
+      ON CONFLICT (id) DO UPDATE
+      SET api_key_sealed = EXCLUDED.api_key_sealed, connected_by = EXCLUDED.connected_by, connected_at = EXCLUDED.connected_at
+    `
+  }
+
+  async deleteBingConnection() {
+    const rows = await this.sql`DELETE FROM bing_connection WHERE id = 1 RETURNING id`
+    return rows.length > 0
   }
 }
