@@ -28,13 +28,13 @@
     add: () => m.search_console_attempted_add(),
     sync: () => m.search_console_attempted_sync(),
     disconnect: () => m.search_console_attempted_disconnect(),
-    bingConnect: () => 'Connecting Bing Webmaster Tools',
-    bingDisconnect: () => 'Disconnecting Bing Webmaster Tools',
+    bingConnect: () => m.search_console_attempted_bing_connect(),
+    bingDisconnect: () => m.search_console_attempted_bing_disconnect(),
   } as const
   const VIEWS = [
-    { id: 'google', label: 'Google' },
-    { id: 'bing', label: 'Bing' },
-    { id: 'both', label: 'Both' },
+    { id: 'google', label: () => 'Google' },
+    { id: 'bing', label: () => 'Bing' },
+    { id: 'both', label: () => m.search_console_view_both() },
   ] as const
 
   type Row = { clicks: number; impressions: number; position: number | null }
@@ -66,20 +66,20 @@
   const failure = $derived(form && 'error' in form ? form : null)
 </script>
 
-<svelte:head><title>{docTitle('SEO')}</title></svelte:head>
+<svelte:head><title>{docTitle(m.search_console_title())}</title></svelte:head>
 
 <div class="mx-auto max-w-4xl space-y-6 p-4" data-testid="search-console">
   <div>
-    <h1 class="text-base font-semibold tracking-tight">SEO</h1>
-    <p class="text-xs text-foreground/60">How people find the site on Google and Bing: the last 28 days' top queries and pages.</p>
+    <h1 class="text-base font-semibold tracking-tight">{m.search_console_title()}</h1>
+    <p class="text-xs text-foreground/60">{m.search_console_intro()}</p>
   </div>
 
-  <nav class="inline-flex rounded-md border border-border p-0.5 text-xs" aria-label="Search engine" data-testid="seo-engine-switch">
+  <nav class="inline-flex rounded-md border border-border p-0.5 text-xs" aria-label={m.search_console_engine_switch()} data-testid="seo-engine-switch">
     {#each VIEWS as v (v.id)}
       <a
         href={`?engine=${v.id}`}
         aria-current={data.view === v.id ? 'page' : undefined}
-        class={`rounded px-3 py-1 ${data.view === v.id ? 'bg-muted font-medium' : 'text-foreground/70 hover:text-foreground'}`}>{v.label}</a>
+        class={`rounded px-3 py-1 ${data.view === v.id ? 'bg-muted font-medium' : 'text-foreground/70 hover:text-foreground'}`}>{v.label()}</a>
     {/each}
   </nav>
 
@@ -207,22 +207,22 @@
   {#if data.view === 'bing'}
     <section class="space-y-2 rounded-lg border border-border p-3" data-testid="seo-bing-connection">
       {#if !data.admin}
-        {#if !data.status.bing.connected}<p class="text-xs text-foreground/70">An admin connects Bing Webmaster Tools here.</p>{/if}
+        {#if !data.status.bing.connected}<p class="text-xs text-foreground/70">{m.search_console_bing_admin_only()}</p>{/if}
       {:else if data.status.bing.connected}
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-sm">
-            Bing connected{data.status.bing.connectedBy ? ` by ${data.status.bing.connectedBy}` : ''}{data.status.bing.connectedAt ? ` · ${when(data.status.bing.connectedAt)}` : ''}
+            {data.status.bing.connectedBy ? m.search_console_bing_connected_by({ name: data.status.bing.connectedBy }) : m.search_console_bing_connected()}{data.status.bing.connectedAt ? ` · ${when(data.status.bing.connectedAt)}` : ''}
           </span>
           <form method="post" action="?/bingDisconnect" use:enhance>
             <Button type="submit" size="sm" variant="outline" data-testid="seo-bing-disconnect">{m.search_console_disconnect()}</Button>
           </form>
         </div>
         {#if data.bingSitesError}
-          <ErrorNotice class="text-xs" error={data.bingSitesError.error} agent={data.bingSitesError.agent} attempted="Listing your Bing sites" />
+          <ErrorNotice class="text-xs" error={data.bingSitesError.error} agent={data.bingSitesError.agent} attempted={m.search_console_attempted_bing_sites()} />
         {:else if data.bingSites}
           <h2 class="pt-2 text-sm font-medium">{m.search_console_pick_site()}</h2>
           {#if bingToAdd.length === 0}
-            <p class="text-xs text-foreground/60">No verified Bing site left to add.</p>
+            <p class="text-xs text-foreground/60">{m.search_console_bing_no_sites()}</p>
           {/if}
           <ul class="space-y-1" data-testid="seo-bing-sites">
             {#each bingToAdd as s (s.siteUrl)}
@@ -238,23 +238,23 @@
           </ul>
         {/if}
       {:else}
-        <p class="text-xs text-foreground/70">Create an API key in Bing Webmaster Tools → Settings → API access and paste it here.</p>
+        <p class="text-xs text-foreground/70">{m.search_console_bing_key_help()}</p>
         <form method="post" action="?/bingConnect" use:enhance class="flex flex-wrap items-center gap-2">
           <input
             type="password"
             name="apiKey"
             required
             autocomplete="off"
-            aria-label="Bing Webmaster Tools API key"
-            placeholder="API key"
+            aria-label={m.search_console_bing_key_label()}
+            placeholder={m.search_console_bing_key_placeholder()}
             class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs"
             data-testid="seo-bing-key" />
-          <Button type="submit" size="sm" data-testid="seo-bing-connect">Connect</Button>
+          <Button type="submit" size="sm" data-testid="seo-bing-connect">{m.search_console_bing_connect()}</Button>
         </form>
       {/if}
     </section>
 
-    <p class="text-xs text-foreground/60">Bing reports in coarser periods than Google and keeps about 6 months of history.</p>
+    <p class="text-xs text-foreground/60">{m.search_console_bing_periods_note()}</p>
 
     {#if bingProps.length > 1}
       <nav class="flex flex-wrap gap-3 text-xs" data-testid="seo-bing-properties">
@@ -332,7 +332,7 @@
   {#if data.view === 'both'}
     {#if data.pairs.length === 0}
       <p class="text-xs text-foreground/70" data-testid="seo-both-empty">
-        Both shows a site that has a Google and a Bing property. Add the same site on each engine first.
+        {m.search_console_both_empty()}
       </p>
     {:else}
       {#if data.pairs.length > 1}
@@ -346,8 +346,8 @@
         <div class="space-y-1">
           <h2 class="text-sm font-medium [overflow-wrap:anywhere]">{data.pair.host}</h2>
           <p class="text-xs text-foreground/60">
-            Google {data.both.google.range.from} – {data.both.google.range.to} · Bing {data.both.bing.range.from} – {data.both.bing.range.to}.
-            Each engine's numbers stand on their own and are never added up. Bing reports in coarser periods and keeps about 6 months.
+            {m.search_console_both_ranges({ googleFrom: data.both.google.range.from, googleTo: data.both.google.range.to, bingFrom: data.both.bing.range.from, bingTo: data.both.bing.range.to })}
+            {m.search_console_both_note()}
           </p>
         </div>
         {#each bothTables as t (t.id)}
