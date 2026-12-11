@@ -42,11 +42,13 @@
 
   /** This page with engine, site and range; what is not given stays as it is. */
   function href(next: { engine?: string; site?: string | null; range?: RangeChoice }): string {
-    const q = new URLSearchParams({ engine: next.engine ?? data.view })
     const site = next.site === undefined ? currentSite : next.site
-    if (site) q.set('site', site)
-    for (const [k, v] of Object.entries(rangeParams(next.range ?? data.choice))) q.set(k, v)
-    return `?${q.toString()}`
+    const params: Record<string, string> = {
+      engine: next.engine ?? data.view,
+      ...(site ? { site } : {}),
+      ...rangeParams(next.range ?? data.choice),
+    }
+    return `?${new URLSearchParams(params).toString()}`
   }
 
   const currentSite = $derived(data.view === 'both' ? (data.pair?.host ?? null) : (data.property?.siteUrl ?? null))
