@@ -1,391 +1,242 @@
 <script lang="ts">
-  /* eslint-disable svelte/no-navigation-without-resolve -- switching the property is this page + a query string */
-  import type { load, actions } from './+page.server'
+  /* eslint-disable svelte/no-navigation-without-resolve -- switching engine, site and range is this page + a query string */
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, page, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, PageFrame, PageHeader, Popover, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import MetricsTable from '../../../components/metrics-table.svelte'
+  import RangePicker from '../../../components/range-picker.svelte'
   import { joinEngines } from '../../../joined'
   import { searchConsoleMessages } from '../../../messages'
+  import { rangeParams, type RangeChoice } from '../../../range'
+  import type { load } from './+page.server'
 
   /**
-   * Search Console (plan/phase-seo-modules.md §2): connect Google, add the property, the last sync,
-   * and the last 28 days' top queries and pages. Every button is a search_console.* tool.
+   * SEO (plan/phase-seo-modules.md §2), shaped like Search Console's Performance report: the date range
+   * top right, the top queries and pages as the page. Connecting Google / Bing and adding sites live in
+   * the settings (the gear). Every number comes from a search_console.* tool.
    */
-  let { data, form }: PageProps<typeof load, typeof actions> = $props()
+  let { data }: PageProps<typeof load> = $props()
 
-  // The module's own strings (messages.ts), in the page's UI language.
   const m = messageFns(searchConsoleMessages, uiLocale)
 
-  const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  const int = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
-  const pct = new Intl.NumberFormat(undefined, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
-  const pos = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const when = (iso: string) => new Date(iso).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })
+  const int = new Intl.NumberFormat(uiLocale(), { maximumFractionDigits: 0 })
+  const pos = new Intl.NumberFormat(uiLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const SYNC_WORDS = {
     running: () => m.search_console_sync_running(),
     ok: () => m.search_console_sync_ok(),
     failed: () => m.search_console_sync_failed(),
-  } as const
-  const ATTEMPTED = {
-    connect: () => m.search_console_attempted_connect(),
-    add: () => m.search_console_attempted_add(),
-    sync: () => m.search_console_attempted_sync(),
-    disconnect: () => m.search_console_attempted_disconnect(),
-    bingConnect: () => m.search_console_attempted_bing_connect(),
-    bingDisconnect: () => m.search_console_attempted_bing_disconnect(),
   } as const
   const VIEWS = [
     { id: 'google', label: () => 'Google' },
     { id: 'bing', label: () => 'Bing' },
     { id: 'both', label: () => m.search_console_view_both() },
   ] as const
+  const TABS = [
+    { id: 'queries', label: () => m.search_console_tab_queries() },
+    { id: 'pages', label: () => m.search_console_tab_pages() },
+  ] as const
 
-  const bothTables = $derived(
+  const settingsHref = resolve('/m/search-console/settings')
+
+  /** This page with engine, site and range; what is not given stays as it is. */
+  function href(next: { engine?: string; site?: string | null; range?: RangeChoice }): string {
+    const q = new URLSearchParams({ engine: next.engine ?? data.view })
+    const site = next.site === undefined ? currentSite : next.site
+    if (site) q.set('site', site)
+    for (const [k, v] of Object.entries(rangeParams(next.range ?? data.choice))) q.set(k, v)
+    return `?${q.toString()}`
+  }
+
+  const currentSite = $derived(data.view === 'both' ? (data.pair?.host ?? null) : (data.property?.siteUrl ?? null))
+  const sites = $derived(data.view === 'both' ? data.pairs.map((x) => x.host) : data.properties.map((p) => p.siteUrl))
+  /** What the range's custom form carries along. */
+  const keep = $derived<Record<string, string>>(currentSite ? { engine: data.view, site: currentSite } : { engine: data.view })
+
+  let tab = $state<'queries' | 'pages'>('queries')
+  let siteOpen = $state(false)
+
+  const single = $derived(
+    data.report
+      ? {
+          queries: data.report.queries.map((x) => ({ key: x.query, ...x })),
+          pages: data.report.pages.map((x) => ({ key: x.page, ...x })),
+        }
+      : null,
+  )
+  const joined = $derived(
     data.both
-      ? [
-          { title: m.search_console_top_queries(), head: m.search_console_col_query(), id: 'queries', rows: joinEngines(data.both.google.queries, data.both.bing.queries, (r) => r.query) },
-          { title: m.search_console_top_pages(), head: m.search_console_col_page(), id: 'pages', rows: joinEngines(data.both.google.pages, data.both.bing.pages, (r) => r.page) },
-        ]
-      : [],
+      ? {
+          queries: joinEngines(data.both.google.queries, data.both.bing.queries, (r) => r.query),
+          pages: joinEngines(data.both.google.pages, data.both.bing.pages, (r) => r.page),
+        }
+      : null,
   )
-  const googleProps = $derived(data.status.properties.filter((p) => p.engine === 'google'))
-  const bingProps = $derived(data.status.properties.filter((p) => p.engine === 'bing'))
-  const bingToAdd = $derived(
-    (data.bingSites?.sites ?? []).filter((s) => s.verified && !s.added && !bingProps.some((p) => p.siteUrl === s.siteUrl)),
-  )
-  const failure = $derived(form && 'error' in form ? form : null)
 </script>
 
 <svelte:head><title>{docTitle(m.search_console_title())}</title></svelte:head>
 
-<div class="mx-auto max-w-4xl space-y-6 p-4" data-testid="search-console">
-  <div>
-    <h1 class="text-base font-semibold tracking-tight">{m.search_console_title()}</h1>
-    <p class="text-xs text-foreground/60">{m.search_console_intro()}</p>
-  </div>
+<PageFrame testid="search-console">
+  <PageHeader title={m.search_console_title()} part="search-console" infoLabel={m.search_console_title()}>
+    {#snippet info()}<p class="text-sm">{m.search_console_intro()}</p>{/snippet}
+    {#snippet actions()}
+      <RangePicker choice={data.choice} days={data.days} bounds={data.bounds} hrefFor={(range) => href({ range })} {keep} />
+      <Button
+        href={settingsHref}
+        variant="outline"
+        size="icon"
+        class="size-10"
+        aria-label={m.search_console_settings()}
+        title={m.search_console_settings()}
+        data-testid="seo-settings-link">
+        <Settings class="size-4" strokeWidth={1.75} aria-hidden="true" />
+      </Button>
+    {/snippet}
+  </PageHeader>
 
-  <nav class="inline-flex rounded-md border border-border p-0.5 text-xs" aria-label={m.search_console_engine_switch()} data-testid="seo-engine-switch">
-    {#each VIEWS as v (v.id)}
-      <a
-        href={`?engine=${v.id}`}
-        aria-current={data.view === v.id ? 'page' : undefined}
-        class={`rounded px-3 py-1 ${data.view === v.id ? 'bg-muted font-medium' : 'text-foreground/70 hover:text-foreground'}`}>{v.label()}</a>
-    {/each}
-  </nav>
-
-  {#if failure}
-    <ErrorNotice class="text-xs" error={failure.error} agent={failure.agent ?? null} attempted={ATTEMPTED[failure.action as keyof typeof ATTEMPTED]()} />
-  {/if}
-
-  {#if data.view === 'google'}
-  <section class="space-y-2 rounded-lg border border-border p-3" data-testid="search-console-connection">
-    {#if !data.status.google.configured}
-      <!-- Hosted: Cloud's relay is the way and there is no Sign-in apps page; only say it is not reachable now. -->
-      {#if page.data.shell?.hosted}
-        <p class="text-xs text-foreground/70" data-testid="search-console-relay-unreachable">{m.search_console_relay_unreachable()}</p>
-      {:else}
-        <p class="text-xs text-foreground/70">
-          {m.search_console_google_not_set_up()}
-          <a class="underline underline-offset-2 hover:text-foreground" href="/settings/sign-in-apps">{m.search_console_sign_in_apps()}</a>
-        </p>
-      {/if}
-    {:else if !data.admin}
-      {#if data.status.properties.length === 0}<p class="text-xs text-foreground/70">{m.search_console_admin_only()}</p>{/if}
-    {:else if data.status.you?.connected}
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="text-sm">
-          {data.status.you.account ? m.search_console_connected_as({ account: data.status.you.account }) : m.search_console_connected_unknown()}
-        </span>
-        <form method="post" action="?/disconnect" use:enhance>
-          <Button type="submit" size="sm" variant="outline" data-testid="search-console-disconnect">{m.search_console_disconnect()}</Button>
-        </form>
-      </div>
-      {#if data.sitesError}
-        <ErrorNotice class="text-xs" error={data.sitesError.error} agent={data.sitesError.agent} attempted={m.search_console_attempted_sites()} />
-      {:else if data.sites}
-        <h2 class="pt-2 text-sm font-medium">{m.search_console_pick_site()}</h2>
-        {#if data.sites.sites.length === 0}
-          <p class="text-xs text-foreground/60">{m.search_console_no_sites()}</p>
-        {/if}
-        <ul class="space-y-1" data-testid="search-console-sites">
-          {#each data.sites.sites.filter((s) => !s.added) as s (s.siteUrl)}
-            <li class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span class="[overflow-wrap:anywhere]">{s.siteUrl}</span>
-              <form method="post" action="?/add" use:enhance>
-                <input type="hidden" name="siteUrl" value={s.siteUrl} />
-                <input type="hidden" name="engine" value="google" />
-                <Button type="submit" size="sm" variant="outline">{m.search_console_add()}</Button>
-              </form>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    {:else}
-      <form method="post" action="?/connect">
-        <Button type="submit" size="sm" data-testid="search-console-connect">{m.search_console_connect()}</Button>
-      </form>
-    {/if}
-  </section>
-
-  {#if googleProps.length > 1}
-    <nav class="flex flex-wrap gap-3 text-xs" data-testid="search-console-properties">
-      {#each googleProps as p (p.siteUrl)}
-        <a href={`?engine=google&site=${encodeURIComponent(p.siteUrl)}`} class={p.siteUrl === data.property?.siteUrl ? 'font-medium' : 'underline'}>{p.siteUrl}</a>
+  <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+    <nav class="flex w-fit gap-0.5 rounded-full bg-muted p-1" aria-label={m.search_console_engine_switch()} data-testid="seo-engine-switch">
+      {#each VIEWS as v (v.id)}
+        <a
+          href={href({ engine: v.id, site: null })}
+          aria-current={data.view === v.id ? 'page' : undefined}
+          class="rounded-full px-3.5 py-1.5 text-sm whitespace-nowrap transition-colors {data.view === v.id
+            ? 'bg-card font-medium text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]'
+            : 'text-muted-foreground hover:text-foreground'}">{v.label()}</a>
       {/each}
     </nav>
-  {/if}
 
-  {#if data.property}
-    {@const p = data.property}
-    <section class="space-y-1 rounded-lg border border-border p-3" data-testid="search-console-property">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-medium [overflow-wrap:anywhere]">{p.siteUrl}</h2>
-        <form method="post" action="?/sync" use:enhance>
-          <input type="hidden" name="siteUrl" value={p.siteUrl} />
-          <input type="hidden" name="engine" value="google" />
-          <Button type="submit" size="sm" variant="outline" data-testid="search-console-sync">{m.search_console_sync_now()}</Button>
-        </form>
-      </div>
-      {#if p.account}<p class="text-xs text-foreground/60">{m.search_console_reads_through({ account: p.account })}</p>{/if}
-      {#if !p.connected}<p class="text-xs text-destructive">{m.search_console_not_connected_property()}</p>{/if}
-      <p class="text-xs text-foreground/70">
-        {p.syncedFrom && p.syncedThrough ? m.search_console_stored({ from: p.syncedFrom, through: p.syncedThrough }) : m.search_console_nothing_stored()}
-      </p>
-      <p class="text-xs text-foreground/70" data-testid="search-console-last-sync">
+    {#if currentSite}
+      {#if sites.length > 1}
+        <Popover.Root bind:open={siteOpen}>
+          <Popover.Trigger
+            class="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-full px-2 py-1 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`${m.search_console_property_label()}: ${currentSite}`}
+            data-testid="search-console-properties">
+            <span class="truncate">{currentSite}</span>
+            <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Popover.Trigger>
+          <Popover.Content align="start" side="bottom" sideOffset={6} class="w-[min(24rem,calc(100vw-1.5rem))] p-2">
+            <nav class="flex flex-col" aria-label={m.search_console_property_label()}>
+              {#each sites as s (s)}
+                <a
+                  href={href({ site: s })}
+                  onclick={() => (siteOpen = false)}
+                  aria-current={s === currentSite ? 'true' : undefined}
+                  class="rounded-md px-2.5 py-1.5 text-sm [overflow-wrap:anywhere] hover:bg-muted {s === currentSite ? 'font-medium' : ''}">{s}</a>
+              {/each}
+            </nav>
+          </Popover.Content>
+        </Popover.Root>
+      {:else}
+        <span class="min-w-0 truncate text-sm font-medium" data-testid="search-console-property">{currentSite}</span>
+      {/if}
+    {/if}
+
+    {#if data.property}
+      {@const p = data.property}
+      <span class="text-xs text-muted-foreground" data-testid="search-console-last-sync">
         {#if p.lastSync}
           {m.search_console_last_sync({ when: when(p.lastSync.startedAt) })} · {SYNC_WORDS[p.lastSync.status]()}
-          {#if p.lastSync.error}<span class="block text-destructive [overflow-wrap:anywhere]">{p.lastSync.error}</span>{/if}
         {:else}
           {m.search_console_never_synced()}
         {/if}
-      </p>
-      {#if p.syncRequested || (form && 'ok' in form && form.action === 'sync')}
-        <p class="text-xs text-foreground/70" role="status">{m.search_console_sync_requested()}</p>
+      </span>
+      {#if p.lastSync?.status === 'failed' || !p.connected}
+        <a href={settingsHref} class="text-xs text-destructive underline-offset-2 hover:underline">
+          {p.connected ? m.search_console_sync_failed_note() : m.search_console_not_connected_property()}
+        </a>
       {/if}
-    </section>
+    {/if}
+  </div>
 
-    {#if data.report}
-      {@const r = data.report}
-      <p class="text-xs text-foreground/60">{m.search_console_last_28_days({ from: r.range.from, to: r.range.to })}</p>
-      {#each [{ title: m.search_console_top_queries(), head: m.search_console_col_query(), rows: r.queries.map((x) => ({ key: x.query, ...x })), id: 'queries' }, { title: m.search_console_top_pages(), head: m.search_console_col_page(), rows: r.pages.map((x) => ({ key: x.page, ...x })), id: 'pages' }] as t (t.id)}
-        <section class="space-y-2" data-testid={`search-console-top-${t.id}`}>
-          <h2 class="text-sm font-medium">{t.title}</h2>
-          {#if t.rows.length === 0}
-            <p class="text-xs text-foreground/60">{m.search_console_no_rows()}</p>
-          {:else}
-            <table class="w-full text-left text-xs">
-              <thead class="text-foreground/60">
+  {#if !data.anyProperty}
+    <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-16 text-center" data-testid="seo-empty">
+      <h2 class="text-base font-medium">{m.search_console_empty_title()}</h2>
+      <p class="max-w-md text-sm text-muted-foreground">{data.admin ? m.search_console_empty_admin() : m.search_console_empty_member()}</p>
+      <Button href={settingsHref} size="lg">{m.search_console_open_settings()}</Button>
+    </section>
+  {:else if data.view === 'both' && data.pairs.length === 0}
+    <section class="mt-6 rounded-2xl border border-dashed border-border px-6 py-12 text-center" data-testid="seo-both-empty">
+      <p class="mx-auto max-w-md text-sm text-muted-foreground">{m.search_console_both_empty()}</p>
+    </section>
+  {:else if data.view !== 'both' && !data.property}
+    <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-12 text-center" data-testid="seo-engine-empty">
+      <p class="max-w-md text-sm text-muted-foreground">{m.search_console_empty_engine()}</p>
+      {#if data.admin}<Button href={settingsHref} variant="outline">{m.search_console_open_settings()}</Button>{/if}
+    </section>
+  {:else}
+    <section class="mt-6 overflow-hidden rounded-2xl border border-border bg-card" aria-label={m.search_console_tables()}>
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-2">
+        <div class="flex" role="tablist" aria-label={m.search_console_tables()}>
+          {#each TABS as t (t.id)}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onclick={() => (tab = t.id)}
+              data-testid={`seo-tab-${t.id}`}
+              class="-mb-px border-b-2 px-4 py-2.5 text-sm transition-colors {tab === t.id
+                ? 'border-foreground font-medium text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground'}">{t.label()}</button>
+          {/each}
+        </div>
+        {#if data.view === 'bing'}
+          <p class="px-2 pb-2 text-xs text-muted-foreground">{m.search_console_bing_periods_note()}</p>
+        {:else if data.both}
+          <p class="px-2 pb-2 text-xs text-muted-foreground">
+            {m.search_console_both_ranges({ googleFrom: data.both.google.range.from, googleTo: data.both.google.range.to, bingFrom: data.both.bing.range.from, bingTo: data.both.bing.range.to })}
+          </p>
+        {/if}
+      </div>
+
+      {#if single}
+        {#key tab}
+          <MetricsTable
+            head={tab === 'queries' ? m.search_console_col_query() : m.search_console_col_page()}
+            rows={single[tab]}
+            links={tab === 'pages'}
+            testid={`search-console-top-${tab}`} />
+        {/key}
+      {:else if joined}
+        {@const rows = joined[tab]}
+        {#if rows.length === 0}
+          <p class="px-4 py-10 text-center text-sm text-muted-foreground">{m.search_console_no_rows()}</p>
+        {:else}
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[40rem] text-left text-sm" data-testid={`seo-both-top-${tab}`}>
+              <thead class="text-xs text-muted-foreground">
                 <tr>
-                  <th class="py-1">{t.head}</th>
-                  <th class="text-right">{m.search_console_col_clicks()}</th>
-                  <th class="text-right">{m.search_console_col_impressions()}</th>
-                  <th class="text-right">{m.search_console_col_ctr()}</th>
-                  <th class="text-right">{m.search_console_col_position()}</th>
+                  <th class="py-2 pr-3 pl-4 font-medium" rowspan="2">{tab === 'queries' ? m.search_console_col_query() : m.search_console_col_page()}</th>
+                  <th class="border-l border-border px-3 pt-2 text-right font-medium text-foreground" colspan="3">Google</th>
+                  <th class="border-l border-border px-3 pt-2 pr-4 text-right font-medium text-foreground" colspan="3">Bing</th>
+                </tr>
+                <tr class="border-b border-border">
+                  {#each ['google', 'bing'] as e (e)}
+                    <th class="border-l border-border px-3 py-1.5 text-right font-medium">{m.search_console_col_clicks()}</th>
+                    <th class="px-3 text-right font-medium">{m.search_console_col_impressions()}</th>
+                    <th class="px-3 text-right font-medium {e === 'bing' ? 'pr-4' : ''}">{m.search_console_col_position()}</th>
+                  {/each}
                 </tr>
               </thead>
               <tbody>
-                {#each t.rows as row (row.key)}
-                  <tr class="border-t border-border">
-                    <td class="py-1 pr-2 [overflow-wrap:anywhere]">{row.key}</td>
-                    <td class="text-right tabular-nums">{int.format(row.clicks)}</td>
-                    <td class="text-right tabular-nums">{int.format(row.impressions)}</td>
-                    <td class="text-right tabular-nums">{row.ctr === null ? '—' : pct.format(row.ctr)}</td>
-                    <td class="text-right tabular-nums">{row.position === null ? '—' : pos.format(row.position)}</td>
+                {#each rows as row (row.key)}
+                  <tr class="border-b border-border/60 last:border-0 hover:bg-muted/40">
+                    <td class="py-2 pr-3 pl-4 [overflow-wrap:anywhere]">{row.key}</td>
+                    {#each [row.google, row.bing] as side, i (i)}
+                      <td class="border-l border-border px-3 text-right tabular-nums">{side ? int.format(side.clicks) : '—'}</td>
+                      <td class="px-3 text-right tabular-nums">{side ? int.format(side.impressions) : '—'}</td>
+                      <td class="px-3 text-right tabular-nums {i === 1 ? 'pr-4' : ''}">{side && side.position !== null ? pos.format(side.position) : '—'}</td>
+                    {/each}
                   </tr>
                 {/each}
               </tbody>
             </table>
-          {/if}
-        </section>
-      {/each}
-    {/if}
-  {/if}
-  {/if}
-
-  {#if data.view === 'bing'}
-    <section class="space-y-2 rounded-lg border border-border p-3" data-testid="seo-bing-connection">
-      {#if !data.admin}
-        {#if !data.status.bing.connected}<p class="text-xs text-foreground/70">{m.search_console_bing_admin_only()}</p>{/if}
-      {:else if data.status.bing.connected}
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-sm">
-            {data.status.bing.connectedBy ? m.search_console_bing_connected_by({ name: data.status.bing.connectedBy }) : m.search_console_bing_connected()}{data.status.bing.connectedAt ? ` · ${when(data.status.bing.connectedAt)}` : ''}
-          </span>
-          <form method="post" action="?/bingDisconnect" use:enhance>
-            <Button type="submit" size="sm" variant="outline" data-testid="seo-bing-disconnect">{m.search_console_disconnect()}</Button>
-          </form>
-        </div>
-        {#if data.bingSitesError}
-          <ErrorNotice class="text-xs" error={data.bingSitesError.error} agent={data.bingSitesError.agent} attempted={m.search_console_attempted_bing_sites()} />
-        {:else if data.bingSites}
-          <h2 class="pt-2 text-sm font-medium">{m.search_console_pick_site()}</h2>
-          {#if bingToAdd.length === 0}
-            <p class="text-xs text-foreground/60">{m.search_console_bing_no_sites()}</p>
-          {/if}
-          <ul class="space-y-1" data-testid="seo-bing-sites">
-            {#each bingToAdd as s (s.siteUrl)}
-              <li class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="[overflow-wrap:anywhere]">{s.siteUrl}</span>
-                <form method="post" action="?/add" use:enhance>
-                  <input type="hidden" name="siteUrl" value={s.siteUrl} />
-                  <input type="hidden" name="engine" value="bing" />
-                  <Button type="submit" size="sm" variant="outline">{m.search_console_add()}</Button>
-                </form>
-              </li>
-            {/each}
-          </ul>
+          </div>
+          <p class="border-t border-border px-4 py-2 text-xs text-muted-foreground">{m.search_console_both_note()}</p>
         {/if}
-      {:else}
-        <p class="text-xs text-foreground/70">{m.search_console_bing_key_help()}</p>
-        <form method="post" action="?/bingConnect" use:enhance class="flex flex-wrap items-center gap-2">
-          <input
-            type="password"
-            name="apiKey"
-            required
-            autocomplete="off"
-            aria-label={m.search_console_bing_key_label()}
-            placeholder={m.search_console_bing_key_placeholder()}
-            class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs"
-            data-testid="seo-bing-key" />
-          <Button type="submit" size="sm" data-testid="seo-bing-connect">{m.search_console_bing_connect()}</Button>
-        </form>
       {/if}
     </section>
-
-    <p class="text-xs text-foreground/60">{m.search_console_bing_periods_note()}</p>
-
-    {#if bingProps.length > 1}
-      <nav class="flex flex-wrap gap-3 text-xs" data-testid="seo-bing-properties">
-        {#each bingProps as p (p.siteUrl)}
-          <a href={`?engine=bing&site=${encodeURIComponent(p.siteUrl)}`} class={p.siteUrl === data.bingProperty?.siteUrl ? 'font-medium' : 'underline'}>{p.siteUrl}</a>
-        {/each}
-      </nav>
-    {/if}
-
-    {#if data.bingProperty}
-      {@const p = data.bingProperty}
-      <section class="space-y-1 rounded-lg border border-border p-3" data-testid="seo-bing-property">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-medium [overflow-wrap:anywhere]">{p.siteUrl}</h2>
-          <form method="post" action="?/sync" use:enhance>
-            <input type="hidden" name="siteUrl" value={p.siteUrl} />
-            <input type="hidden" name="engine" value="bing" />
-            <Button type="submit" size="sm" variant="outline" data-testid="seo-bing-sync">{m.search_console_sync_now()}</Button>
-          </form>
-        </div>
-        <p class="text-xs text-foreground/70">
-          {p.syncedFrom && p.syncedThrough ? m.search_console_stored({ from: p.syncedFrom, through: p.syncedThrough }) : m.search_console_nothing_stored()}
-        </p>
-        <p class="text-xs text-foreground/70">
-          {#if p.lastSync}
-            {m.search_console_last_sync({ when: when(p.lastSync.startedAt) })} · {SYNC_WORDS[p.lastSync.status]()}
-            {#if p.lastSync.error}<span class="block text-destructive [overflow-wrap:anywhere]">{p.lastSync.error}</span>{/if}
-          {:else}
-            {m.search_console_never_synced()}
-          {/if}
-        </p>
-        {#if p.syncRequested || (form && 'ok' in form && form.action === 'sync')}
-          <p class="text-xs text-foreground/70" role="status">{m.search_console_sync_requested()}</p>
-        {/if}
-      </section>
-
-      {#if data.bingReport}
-        {@const r = data.bingReport}
-        <p class="text-xs text-foreground/60">{m.search_console_last_28_days({ from: r.range.from, to: r.range.to })}</p>
-        {#each [{ title: m.search_console_top_queries(), head: m.search_console_col_query(), rows: r.queries.map((x) => ({ key: x.query, ...x })), id: 'queries' }, { title: m.search_console_top_pages(), head: m.search_console_col_page(), rows: r.pages.map((x) => ({ key: x.page, ...x })), id: 'pages' }] as t (t.id)}
-          <section class="space-y-2" data-testid={`seo-bing-top-${t.id}`}>
-            <h2 class="text-sm font-medium">{t.title}</h2>
-            {#if t.rows.length === 0}
-              <p class="text-xs text-foreground/60">{m.search_console_no_rows()}</p>
-            {:else}
-              <table class="w-full text-left text-xs">
-                <thead class="text-foreground/60">
-                  <tr>
-                    <th class="py-1">{t.head}</th>
-                    <th class="text-right">{m.search_console_col_clicks()}</th>
-                    <th class="text-right">{m.search_console_col_impressions()}</th>
-                    <th class="text-right">{m.search_console_col_ctr()}</th>
-                    <th class="text-right">{m.search_console_col_position()}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each t.rows as row (row.key)}
-                    <tr class="border-t border-border">
-                      <td class="py-1 pr-2 [overflow-wrap:anywhere]">{row.key}</td>
-                      <td class="text-right tabular-nums">{int.format(row.clicks)}</td>
-                      <td class="text-right tabular-nums">{int.format(row.impressions)}</td>
-                      <td class="text-right tabular-nums">{row.ctr === null ? '—' : pct.format(row.ctr)}</td>
-                      <td class="text-right tabular-nums">{row.position === null ? '—' : pos.format(row.position)}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            {/if}
-          </section>
-        {/each}
-      {/if}
-    {/if}
   {/if}
-
-  {#if data.view === 'both'}
-    {#if data.pairs.length === 0}
-      <p class="text-xs text-foreground/70" data-testid="seo-both-empty">
-        {m.search_console_both_empty()}
-      </p>
-    {:else}
-      {#if data.pairs.length > 1}
-        <nav class="flex flex-wrap gap-3 text-xs" data-testid="seo-both-sites">
-          {#each data.pairs as x (x.host)}
-            <a href={`?engine=both&site=${encodeURIComponent(x.host)}`} class={x.host === data.pair?.host ? 'font-medium' : 'underline'}>{x.host}</a>
-          {/each}
-        </nav>
-      {/if}
-      {#if data.pair && data.both}
-        <div class="space-y-1">
-          <h2 class="text-sm font-medium [overflow-wrap:anywhere]">{data.pair.host}</h2>
-          <p class="text-xs text-foreground/60">
-            {m.search_console_both_ranges({ googleFrom: data.both.google.range.from, googleTo: data.both.google.range.to, bingFrom: data.both.bing.range.from, bingTo: data.both.bing.range.to })}
-            {m.search_console_both_note()}
-          </p>
-        </div>
-        {#each bothTables as t (t.id)}
-          <section class="space-y-2" data-testid={`seo-both-top-${t.id}`}>
-            <h2 class="text-sm font-medium">{t.title}</h2>
-            {#if t.rows.length === 0}
-              <p class="text-xs text-foreground/60">{m.search_console_no_rows()}</p>
-            {:else}
-              <div class="overflow-x-auto">
-                <table class="w-full min-w-[32rem] text-left text-xs">
-                  <thead class="text-foreground/60">
-                    <tr>
-                      <th class="py-1" rowspan="2">{t.head}</th>
-                      <th class="border-l border-border pl-2 text-right font-medium" colspan="3">Google</th>
-                      <th class="border-l border-border pl-2 text-right font-medium" colspan="3">Bing</th>
-                    </tr>
-                    <tr>
-                      {#each ['google', 'bing'] as e (e)}
-                        <th class="border-l border-border pl-2 text-right">{m.search_console_col_clicks()}</th>
-                        <th class="text-right">{m.search_console_col_impressions()}</th>
-                        <th class="text-right">{m.search_console_col_position()}</th>
-                      {/each}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {#each t.rows as row (row.key)}
-                      <tr class="border-t border-border">
-                        <td class="py-1 pr-2 [overflow-wrap:anywhere]">{row.key}</td>
-                        {#each [row.google, row.bing] as side, i (i)}
-                          <td class="border-l border-border pl-2 text-right tabular-nums">{side ? int.format(side.clicks) : '—'}</td>
-                          <td class="text-right tabular-nums">{side ? int.format(side.impressions) : '—'}</td>
-                          <td class="text-right tabular-nums">{side && side.position !== null ? pos.format(side.position) : '—'}</td>
-                        {/each}
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
-            {/if}
-          </section>
-        {/each}
-      {/if}
-    {/if}
-  {/if}
-</div>
+</PageFrame>

@@ -1,74 +1,30 @@
-import { randomUUID } from 'node:crypto'
-import { error, fail, redirect } from '@sveltejs/kit'
-import { pageHost, toolErrorCode, type PageErrorReport, type RegistryCall } from 'eigen-sdk/official'
-import type { Actions, ModuleRequestEvent, PageServerLoad } from 'eigen-sdk/official/ui/types'
+import { error } from '@sveltejs/kit'
+import type { RegistryCall } from 'eigen-sdk/official'
+import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
+import { member, run, type Engine, type Property, type Status } from '../../../page-server'
+import { rangeChoiceOf, rangeDays, RangeParamError, type RangeChoice } from '../../../range'
+import { lastCompleteDay, oldestKeptDay } from '../../../sync/window'
+import type { DayRange } from '../../../types'
 
 /**
- * /m/search-console (SEO): Google | Bing | Both. Connect Google or paste a Bing key, pick the property,
- * see the last sync, and the last 28 days' top queries and pages; Both puts one site's two engines
- * side by side (never summed). A client of the search_console.* tools only (run as the signed-in member
- * through the kernel registry), so the CLI, MCP and the agent do exactly what this page does. What it
- * needs from the core comes from the SDK page host (contracts/sdk/official/pages.ts).
+ * /m/search-console (SEO): the numbers, like Search Console's Performance report. Google | Bing | Both,
+ * a date range (a preset or from–to, in the URL), and the top queries and pages over it; Both puts one
+ * site's two engines side by side (never summed). Connecting Google or Bing and adding properties live
+ * on /m/search-console/settings. A client of the search_console.* tools only (run as the signed-in
+ * member through the kernel registry), so the CLI, MCP and the agent see exactly what this page shows.
  */
 
-type Engine = 'google' | 'bing'
 type View = Engine | 'both'
-type Property = Status['properties'][number]
-type Status = {
-  google: { configured: boolean; missing: string[] }
-  you: { connected: boolean; account: string | null } | null
-  bing: { connected: boolean; connectedBy: string | null; connectedAt: string | null }
-  properties: Array<{
-    engine: Engine
-    siteUrl: string
-    account: string | null
-    connected: boolean
-    syncedFrom: string | null
-    syncedThrough: string | null
-    syncRequested: boolean
-    lastSync: { status: 'running' | 'ok' | 'failed'; startedAt: string; finishedAt: string | null; error: string | null } | null
-  }>
-}
 type Metrics = { clicks: number; impressions: number; ctr: number | null; position: number | null }
-type BingSites = { sites: Array<{ siteUrl: string; verified: boolean; added: boolean }> }
 type Report = {
-  range: { from: string; to: string }
+  range: DayRange
   queries: Array<Metrics & { query: string }>
   pages: Array<Metrics & { page: string }>
 }
-type Sites = { account: string | null; sites: Array<{ siteUrl: string; permissionLevel: string; added: boolean }> }
-
-async function member(locals: ModuleRequestEvent['locals']): Promise<{ ctx: RegistryCall; admin: boolean }> {
-  if (!locals.user) error(401, 'Sign in to see Search Console.')
-  const m = await pageHost().member(locals.user.id)
-  if (!m) error(403, 'Only a member of this company sees its Search Console.')
-  return { ctx: { principal: { id: m.id, kind: 'human', roles: m.roles }, requestId: randomUUID() }, admin: m.admin }
-}
-
-async function run<T>(ctx: RegistryCall, tool: string, input: Record<string, unknown>): Promise<T> {
-  return (await pageHost().run(tool, input, ctx)) as T
-}
-
-type Done<T> = { ok: true; value: T } | { ok: false; failure: ReturnType<typeof refused> }
-const refused = (action: string, attempted: string, tool: string, input: Record<string, unknown>, err: Error) =>
-  fail(400, { action, ...pageHost().errorReport(err, { attempted, tool, input, plain: () => err.message }) })
-
-/** An action's tool call: a refusal (a kernel refusal, its message says what to do) is shown; anything else is a crash. */
-async function act<T>(action: string, attempted: string, tool: string, input: Record<string, unknown>, ctx: RegistryCall): Promise<Done<T>> {
-  try {
-    return { ok: true, value: await run<T>(ctx, tool, input) }
-  } catch (err) {
-    if (toolErrorCode(err) === null) throw err
-    return { ok: false, failure: refused(action, attempted, tool, input, err as Error) }
-  }
-}
-
-const field = (form: FormData, name: string): string => {
-  const v = form.get(name)
-  return typeof v === 'string' ? v : ''
-}
 
 const VIEWS: readonly View[] = ['google', 'bing', 'both']
+/** Rows per table: enough to scroll through, as Search Console's own table. */
+const ROWS = 100
 
 /** The site a property is about: `sc-domain:example.com` and `https://www.example.com/` are both example.com (structural URL parsing). */
 function hostOf(siteUrl: string): string {
@@ -76,64 +32,49 @@ function hostOf(siteUrl: string): string {
   return host.toLowerCase().replace(/^www\./, '')
 }
 
-async function reportFor(ctx: RegistryCall, p: Property): Promise<Report> {
-  const input = { siteUrl: p.siteUrl, engine: p.engine, days: 28, limit: 25 }
+async function reportFor(ctx: RegistryCall, p: Property, days: DayRange): Promise<Report> {
+  const input = { siteUrl: p.siteUrl, engine: p.engine, from: days.from, to: days.to, limit: ROWS }
   const [q, pg] = await Promise.all([
-    run<{ range: { from: string; to: string }; queries: Array<Metrics & { query: string }> }>(ctx, 'search_console.top_queries', input),
-    run<{ pages: Array<Metrics & { page: string }> }>(ctx, 'search_console.top_pages', input),
+    run<{ range: DayRange; queries: Report['queries'] }>(ctx, 'search_console.top_queries', input),
+    run<{ pages: Report['pages'] }>(ctx, 'search_console.top_pages', input),
   ])
   return { range: q.range, queries: q.queries, pages: pg.pages }
 }
 
-const listingFailed = (attempted: string, tool: string, err: unknown): PageErrorReport =>
-  pageHost().errorReport(err, { attempted, tool, input: {}, plain: (e) => (e instanceof Error ? e.message : String(e)) })
+function choiceOf(url: URL): RangeChoice {
+  try {
+    return rangeChoiceOf(url.searchParams)
+  } catch (err) {
+    if (err instanceof RangeParamError) error(400, err.message)
+    throw err
+  }
+}
 
 export const load = (async ({ locals, url }) => {
   const { ctx, admin } = await member(locals)
   const asked = url.searchParams.get('engine') ?? 'google'
   if (!VIEWS.includes(asked as View)) error(400, `Unknown view "${asked}": use google, bing or both.`)
   const view = asked as View
+  const choice = choiceOf(url)
+  const last = lastCompleteDay(new Date())
+  const days = rangeDays(choice, last)
   const status = await run<Status>(ctx, 'search_console.status', {})
   const wanted = url.searchParams.get('site')
-  const google = status.properties.filter((p) => p.engine === 'google')
-  const bing = status.properties.filter((p) => p.engine === 'bing')
 
-  let sites: Sites | null = null
-  let sitesError: PageErrorReport | null = null
-  let bingSites: BingSites | null = null
-  let bingSitesError: PageErrorReport | null = null
+  const properties = view === 'both' ? [] : status.properties.filter((p) => p.engine === view)
   let property: Property | null = null
   let report: Report | null = null
-  let bingProperty: Property | null = null
-  let bingReport: Report | null = null
   const pairs: Array<{ host: string; google: Property; bing: Property }> = []
   let pair: (typeof pairs)[number] | null = null
   let both: { google: Report; bing: Report } | null = null
 
-  if (view === 'google') {
-    if (admin && status.you?.connected) {
-      try {
-        sites = await run<Sites>(ctx, 'search_console.sites', {})
-      } catch (err) {
-        // Google refused (sign-in revoked, no access): shown on the page with what to do.
-        sitesError = listingFailed('Listing the Search Console properties of your Google account', 'search_console.sites', err)
-      }
-    }
-    property = google.find((p) => p.siteUrl === wanted) ?? google[0] ?? null
-    if (property) report = await reportFor(ctx, property)
-  } else if (view === 'bing') {
-    if (admin && status.bing.connected) {
-      try {
-        bingSites = await run<BingSites>(ctx, 'search_console.bing_sites', {})
-      } catch (err) {
-        // Bing refused (key revoked or wrong): shown on the page with what to do.
-        bingSitesError = listingFailed('Listing the sites of your Bing Webmaster Tools account', 'search_console.bing_sites', err)
-      }
-    }
-    bingProperty = bing.find((p) => p.siteUrl === wanted) ?? bing[0] ?? null
-    if (bingProperty) bingReport = await reportFor(ctx, bingProperty)
+  if (view !== 'both') {
+    property = properties.find((p) => p.siteUrl === wanted) ?? properties[0] ?? null
+    if (property) report = await reportFor(ctx, property, days)
   } else {
     // Both: a site with a Google and a Bing property, matched on its host.
+    const google = status.properties.filter((p) => p.engine === 'google')
+    const bing = status.properties.filter((p) => p.engine === 'bing')
     for (const g of google) {
       const host = hostOf(g.siteUrl)
       const b = bing.find((x) => hostOf(x.siteUrl) === host)
@@ -141,58 +82,23 @@ export const load = (async ({ locals, url }) => {
     }
     pair = pairs.find((x) => x.host === wanted) ?? pairs[0] ?? null
     if (pair) {
-      const [g, b] = await Promise.all([reportFor(ctx, pair.google), reportFor(ctx, pair.bing)])
+      const [g, b] = await Promise.all([reportFor(ctx, pair.google, days), reportFor(ctx, pair.bing, days)])
       both = { google: g, bing: b }
     }
   }
-  return { admin, view, status, sites, sitesError, property, report, bingSites, bingSitesError, bingProperty, bingReport, pairs, pair, both }
+  return {
+    admin,
+    view,
+    choice,
+    days,
+    /** The days a custom range can name: what Google keeps (16 months) up to its last complete day. */
+    bounds: { min: oldestKeptDay(last), max: last },
+    anyProperty: status.properties.length > 0,
+    properties,
+    property,
+    report,
+    pairs,
+    pair,
+    both,
+  }
 }) satisfies PageServerLoad
-
-export const actions = {
-  /** search_console.connect: off to Google's sign-in, back here afterwards. */
-  connect: async ({ locals }) => {
-    const { ctx } = await member(locals)
-    const out = await act<{ authorizationUrl: string }>('connect', 'Connecting Search Console', 'search_console.connect', {}, ctx)
-    if (out.ok) redirect(303, out.value.authorizationUrl)
-    return out.failure
-  },
-  /** search_console.add_property: the picked site; its backfill starts in the background. */
-  add: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
-    const form = await request.formData()
-    const siteUrl = field(form, 'siteUrl')
-    const engine = field(form, 'engine')
-    const out = await act<{ siteUrl: string }>('add', 'Adding a search property', 'search_console.add_property', { siteUrl, engine }, ctx)
-    if (out.ok) redirect(303, `?engine=${encodeURIComponent(engine)}&site=${encodeURIComponent(out.value.siteUrl)}`)
-    return out.failure
-  },
-  /** search_console.sync_now: asks; the background tick runs it. */
-  sync: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
-    const form = await request.formData()
-    const siteUrl = field(form, 'siteUrl')
-    const engine = field(form, 'engine')
-    const out = await act('sync', 'Asking for a search sync', 'search_console.sync_now', { siteUrl, engine }, ctx)
-    return out.ok ? { action: 'sync' as const, ok: true as const } : out.failure
-  },
-  /** search_console.disconnect: the stored Google access goes; the numbers stay. */
-  disconnect: async ({ locals }) => {
-    const { ctx } = await member(locals)
-    const out = await act('disconnect', 'Disconnecting Search Console', 'search_console.disconnect', {}, ctx)
-    return out.ok ? { action: 'disconnect' as const, ok: true as const } : out.failure
-  },
-  /** search_console.bing_connect: the pasted Bing Webmaster Tools API key (redacted in any error report). */
-  bingConnect: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
-    const apiKey = field(await request.formData(), 'apiKey')
-    const out = await act('bingConnect', 'Connecting Bing Webmaster Tools', 'search_console.bing_connect', { apiKey }, ctx)
-    if (out.ok) redirect(303, '?engine=bing')
-    return out.failure
-  },
-  /** search_console.bing_disconnect: the stored key goes; the numbers stay. */
-  bingDisconnect: async ({ locals }) => {
-    const { ctx } = await member(locals)
-    const out = await act('bingDisconnect', 'Disconnecting Bing Webmaster Tools', 'search_console.bing_disconnect', {}, ctx)
-    return out.ok ? { action: 'bingDisconnect' as const, ok: true as const } : out.failure
-  },
-} satisfies Actions
