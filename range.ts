@@ -12,7 +12,7 @@ export const RANGE_PRESETS = ['7d', '28d', '3m', '6m', '12m', '16m'] as const
 export type RangePreset = (typeof RANGE_PRESETS)[number]
 export type RangeChoice = { kind: 'preset'; preset: RangePreset } | { kind: 'custom'; from: Day; to: Day }
 
-export const DEFAULT_RANGE: RangeChoice = { kind: 'preset', preset: '28d' }
+export const DEFAULT_RANGE = { kind: 'preset', preset: '28d' } as const satisfies RangeChoice
 
 const SPAN: Record<RangePreset, { days: number } | { months: number }> = {
   '7d': { days: 7 },
