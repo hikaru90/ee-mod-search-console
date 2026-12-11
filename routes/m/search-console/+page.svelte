@@ -2,6 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- switching the property is this page + a query string */
   import type { load, actions } from './+page.server'
   import { enhance } from '$app/forms'
+  import { page } from '$app/state'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import { Button } from '$lib/components/ui/button'
   import type { PageProps } from '$lib/module-kit/types'
@@ -78,12 +79,15 @@
   {#if data.view === 'google'}
   <section class="space-y-2 rounded-lg border border-border p-3" data-testid="search-console-connection">
     {#if !data.status.google.configured}
-      <p class="text-xs text-foreground/70">
-        {m.search_console_google_not_set_up()}
-        {#if !data.shell?.hosted}
+      <!-- Hosted: Cloud's relay is the way and there is no Sign-in apps page; only say it is not reachable now. -->
+      {#if page.data.shell?.hosted}
+        <p class="text-xs text-foreground/70" data-testid="search-console-relay-unreachable">{m.oauth_relay_unreachable()}</p>
+      {:else}
+        <p class="text-xs text-foreground/70">
+          {m.search_console_google_not_set_up()}
           <a class="underline underline-offset-2 hover:text-foreground" href="/settings/sign-in-apps">{m.settings_sign_in_apps_title()}</a>
-        {/if}
-      </p>
+        </p>
+      {/if}
     {:else if !data.admin}
       {#if data.status.properties.length === 0}<p class="text-xs text-foreground/70">{m.search_console_admin_only()}</p>{/if}
     {:else if data.status.you?.connected}
