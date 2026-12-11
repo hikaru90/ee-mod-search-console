@@ -319,7 +319,7 @@ describe('search console tools', () => {
       authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=u-ada',
       expiresAt: new Date(NOW.getTime() + 600_000).toISOString(),
     })
-    expect(f.google.started).toEqual([{ ownerId: 'u-ada', provider: 'google', returnTo: '/m/search-console' }])
+    expect(f.google.started).toEqual([{ ownerId: 'u-ada', provider: 'google', returnTo: '/m/search-console/settings' }])
     await expect((await fixture({ configured: false })).runAs(ADA, 'search_console.connect')).rejects.toMatchObject({
       code: 'not_configured',
       message: expect.stringMatching(/GOOGLE_OAUTH_CLIENT_ID/),

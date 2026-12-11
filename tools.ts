@@ -18,7 +18,7 @@ import { addDays, assertDay } from './sync/days'
 import { lastCompleteDay } from './sync/window'
 import {
   SEARCH_CONSOLE_MODULE_ID,
-  SEARCH_CONSOLE_PAGE,
+  SEARCH_CONSOLE_SETTINGS_PAGE,
   SEARCH_ENGINES,
   SYNC_STALE_MS,
   type DayRange,
@@ -366,7 +366,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       name: 'search_console.connect',
       module: SEARCH_CONSOLE_MODULE_ID,
       summary:
-        'Start signing in with Google for Search Console (read-only access to Search Console): returns the sign-in URL you open (valid 10 minutes); afterwards you are back on the Search Console page. Then pick the property with search_console.sites and search_console.add_property. Fails with "not configured" while the company has not set up its Google sign-in.',
+        'Start signing in with Google for Search Console (read-only access to Search Console): returns the sign-in URL you open (valid 10 minutes); afterwards you are back on the SEO settings page. Then pick the property with search_console.sites and search_console.add_property. Fails with "not configured" while the company has not set up its Google sign-in.',
       auditClass: 'mutate',
       approvalRisk: 'external',
       activity: () => 'Started connecting Google Search Console',
@@ -377,7 +377,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         none.parse(input)
         const ownerId = personOf(ctx)
         const d = await deps()
-        const out = await viaOAuth(() => d.oauth.start({ ownerId, provider: 'google', returnTo: SEARCH_CONSOLE_PAGE }))
+        const out = await viaOAuth(() => d.oauth.start({ ownerId, provider: 'google', returnTo: SEARCH_CONSOLE_SETTINGS_PAGE }))
         return { authorizationUrl: out.authorizationUrl, expiresAt: out.expiresAt.toISOString() }
       },
     },

@@ -45,8 +45,10 @@ export const BING_API_KEY_SECRET = 'bing-api-key'
 /** Bing keeps about 6 months; every Bing sync pulls all of it (Bing answers whole history per call). */
 export const BING_HISTORY_MONTHS = 6
 
-/** Where the Google sign-in sends the person back to (the module's page). */
+/** The module's page (the numbers). */
 export const SEARCH_CONSOLE_PAGE = '/m/search-console'
+/** Its settings (connections and properties): where the Google sign-in sends the person back to, to pick the property. */
+export const SEARCH_CONSOLE_SETTINGS_PAGE = '/m/search-console/settings'
 
 /** The read-only scope the company's Google sign-in grants (plan §1). */
 export const SEARCH_CONSOLE_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly'
