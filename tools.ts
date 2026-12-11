@@ -2,10 +2,15 @@ import type { BingClient } from './api/bing'
 import type { SearchConsoleClient } from './api/client'
 import type { SyncDeps } from './sync/sync'
 import { z } from 'zod'
-import { KernelError, type KernelErrorCode } from '$lib/kernel/errors'
-import type { ToolContext, ToolDescriptor } from '$lib/kernel/types'
-import type { OAuthClient } from '$lib/server/oauth'
-import { OAuthError } from '$lib/server/oauth'
+import {
+  oauthErrorCode,
+  toolRefusal,
+  type AnyToolErrorCode,
+  type ModuleOAuthClient,
+  type OAuthErrorCode,
+  type ToolContext,
+  type ToolDescriptor,
+} from '../../contracts/sdk/official'
 import { BingApiError } from './api/bing'
 import { connectionIdOf, connectionOf } from './connection'
 import { changesBetween, finalize, type Metrics } from './metrics'
@@ -41,7 +46,7 @@ import {
  */
 
 /** The host OAuth client this module uses (declared in live.ts: Google, webmasters.readonly). */
-export type SearchConsoleOAuth = Pick<OAuthClient, 'providers' | 'start' | 'grant' | 'disconnect'>
+export type SearchConsoleOAuth = Pick<ModuleOAuthClient, 'providers' | 'start' | 'grant' | 'disconnect'>
 
 export type SearchConsoleDeps = SyncDeps & {
   oauth: SearchConsoleOAuth
@@ -60,11 +65,11 @@ const ADMIN = { roles: ['admin'] }
 /** The person a connection belongs to: only a person signs in with Google. */
 function personOf(ctx: ToolContext): string {
   if (ctx.principal.kind !== 'human')
-    throw new KernelError('no_person', 'Only a person signs in with Google for Search Console; this principal acts for no one.')
+    throw toolRefusal('no_person', 'Only a person signs in with Google for Search Console; this principal acts for no one.')
   return ctx.principal.id
 }
 
-const OAUTH_CODES: Partial<Record<OAuthError['code'], KernelErrorCode>> = {
+const OAUTH_CODES: Partial<Record<OAuthErrorCode, AnyToolErrorCode>> = {
   invalid: 'invalid_input',
   forbidden: 'permission_denied',
   not_found: 'not_configured',
@@ -77,8 +82,9 @@ async function viaOAuth<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run()
   } catch (err) {
-    const code = err instanceof OAuthError ? OAUTH_CODES[err.code] : undefined
-    if (code) throw new KernelError(code, (err as Error).message)
+    const oauthCode = oauthErrorCode(err)
+    const code = oauthCode ? OAUTH_CODES[oauthCode] : undefined
+    if (code) throw toolRefusal(code, (err as Error).message)
     throw err
   }
 }
@@ -88,7 +94,7 @@ async function viaBing<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run()
   } catch (err) {
-    if (err instanceof BingApiError && err.kind === 'auth') throw new KernelError('invalid_input', err.message)
+    if (err instanceof BingApiError && err.kind === 'auth') throw toolRefusal('invalid_input', err.message)
     throw err
   }
 }
@@ -120,27 +126,27 @@ const named = (ps: SearchConsoleProperty[]) => ps.map((x) => `${x.siteUrl} (${x.
 /** The one property siteUrl and engine name; refuses (naming the choices) when none or several are left. */
 async function propertyOf(d: SearchConsoleDeps, siteUrl: string | undefined, engine: SearchEngine | undefined): Promise<SearchConsoleProperty> {
   const all = await d.store.properties()
-  if (all.length === 0) throw new KernelError('not_configured', 'No search property is added yet (Google or Bing).')
+  if (all.length === 0) throw toolRefusal('not_configured', 'No search property is added yet (Google or Bing).')
   const left = all.filter((x) => (siteUrl === undefined || x.siteUrl === siteUrl) && (engine === undefined || x.engine === engine))
   if (left.length === 0) {
     const asked = [siteUrl, engine && `on ${engine}`].filter(Boolean).join(' ')
-    throw new KernelError('invalid_input', `No search property ${asked}. Added: ${named(all)}.`)
+    throw toolRefusal('invalid_input', `No search property ${asked}. Added: ${named(all)}.`)
   }
   if (left.length > 1)
-    throw new KernelError('invalid_input', `More than one search property fits; name one (siteUrl, engine): ${named(left)}.`)
+    throw toolRefusal('invalid_input', `More than one search property fits; name one (siteUrl, engine): ${named(left)}.`)
   return left[0]
 }
 
 function rangeOf(d: SearchConsoleDeps, input: { from?: string; to?: string; days: number }): DayRange {
-  if ((input.from === undefined) !== (input.to === undefined)) throw new KernelError('invalid_input', 'Give both from and to, or neither (then the last `days` days).')
+  if ((input.from === undefined) !== (input.to === undefined)) throw toolRefusal('invalid_input', 'Give both from and to, or neither (then the last `days` days).')
   if (input.from !== undefined && input.to !== undefined) {
     try {
       assertDay(input.from)
       assertDay(input.to)
     } catch (err) {
-      throw new KernelError('invalid_input', err instanceof Error ? err.message : String(err))
+      throw toolRefusal('invalid_input', err instanceof Error ? err.message : String(err))
     }
-    if (input.from > input.to) throw new KernelError('invalid_input', `from (${input.from}) is after to (${input.to}).`)
+    if (input.from > input.to) throw toolRefusal('invalid_input', `from (${input.from}) is after to (${input.to}).`)
     return { from: input.from, to: input.to }
   }
   const to = lastCompleteDay(d.now())
@@ -389,7 +395,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const ownerId = personOf(ctx)
         const d = await deps()
         const grant = await d.oauth.grant(ownerId, 'google')
-        if (!grant) throw new KernelError('not_configured', 'You have not signed in with Google for Search Console yet (search_console.connect).')
+        if (!grant) throw toolRefusal('not_configured', 'You have not signed in with Google for Search Console yet (search_console.connect).')
         const [sites, props] = await Promise.all([d.clientForOwner(ownerId).listSites(), d.store.properties()])
         const added = new Set(props.filter((p) => p.engine === 'google').map((p) => p.siteUrl))
         return {
@@ -417,27 +423,27 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const d = await deps()
         const taken = (await d.store.properties()).find((p) => p.siteUrl === i.siteUrl)
         if (taken)
-          throw new KernelError(
+          throw toolRefusal(
             'data_conflict',
             taken.engine === i.engine
               ? `${i.siteUrl} is already added.`
               : `${i.siteUrl} is already added for ${taken.engine}; one site URL can be added for one engine only (for now).`,
           )
         if (i.engine === 'bing') {
-          if (i.country || i.device) throw new KernelError('invalid_input', 'Bing gives no country or device rows; add a Bing property without country/device.')
-          if (!(await d.store.bingConnection())) throw new KernelError('not_configured', 'Bing Webmaster Tools is not connected yet (search_console.bing_connect).')
+          if (i.country || i.device) throw toolRefusal('invalid_input', 'Bing gives no country or device rows; add a Bing property without country/device.')
+          if (!(await d.store.bingConnection())) throw toolRefusal('not_configured', 'Bing Webmaster Tools is not connected yet (search_console.bing_connect).')
           const site = (await viaBing(async () => (await d.bingClient()).userSites())).find((s) => s.siteUrl === i.siteUrl)
-          if (!site) throw new KernelError('invalid_input', `The Bing key does not see the site ${i.siteUrl} (search_console.bing_sites lists the ones it sees).`)
-          if (!site.verified) throw new KernelError('permission_denied', `${i.siteUrl} is not verified in Bing Webmaster Tools; Bing gives it no numbers.`)
+          if (!site) throw toolRefusal('invalid_input', `The Bing key does not see the site ${i.siteUrl} (search_console.bing_sites lists the ones it sees).`)
+          if (!site.verified) throw toolRefusal('permission_denied', `${i.siteUrl} is not verified in Bing Webmaster Tools; Bing gives it no numbers.`)
           const p = await d.store.addProperty({ engine: 'bing', siteUrl: i.siteUrl, connectionId: connectionIdOf(ownerId, 'bing'), queryDimensions: { country: false, device: false } }, d.now())
           return { engine: p.engine, siteUrl: p.siteUrl, queryDimensions: p.queryDimensions, sync: 'queued' as const }
         }
         if (!(await d.oauth.grant(ownerId, 'google')))
-          throw new KernelError('not_configured', 'You have not signed in with Google for Search Console yet (search_console.connect).')
+          throw toolRefusal('not_configured', 'You have not signed in with Google for Search Console yet (search_console.connect).')
         const site = (await d.clientForOwner(ownerId).listSites()).find((s) => s.siteUrl === i.siteUrl)
-        if (!site) throw new KernelError('invalid_input', `Your Google account does not see the Search Console property ${i.siteUrl} (search_console.sites lists the ones it sees).`)
+        if (!site) throw toolRefusal('invalid_input', `Your Google account does not see the Search Console property ${i.siteUrl} (search_console.sites lists the ones it sees).`)
         if (site.permissionLevel === UNVERIFIED)
-          throw new KernelError('permission_denied', `Your Google account is not a verified user of ${i.siteUrl}; Google gives it no numbers.`)
+          throw toolRefusal('permission_denied', `Your Google account is not a verified user of ${i.siteUrl}; Google gives it no numbers.`)
         const p = await d.store.addProperty({ engine: 'google', siteUrl: i.siteUrl, connectionId: connectionIdOf(ownerId), queryDimensions: { country: i.country, device: i.device } }, d.now())
         return { engine: p.engine, siteUrl: p.siteUrl, queryDimensions: p.queryDimensions, sync: 'queued' as const }
       },
@@ -482,7 +488,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         if (i.siteUrl !== undefined) targets = [await propertyOf(d, i.siteUrl, i.engine)]
         else {
           targets = (await d.store.properties()).filter((p) => i.engine === undefined || p.engine === i.engine)
-          if (targets.length === 0) throw new KernelError('not_configured', `No ${i.engine ?? 'search'} property is added yet.`)
+          if (targets.length === 0) throw toolRefusal('not_configured', `No ${i.engine ?? 'search'} property is added yet.`)
         }
         const at = d.now()
         const results = []
@@ -544,7 +550,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const i = pageReportInput.parse(input)
         const p = await propertyOf(d, i.siteUrl, i.engine)
         if (!(await d.store.pages(p.id)).some((x) => x.url === i.page))
-          throw new KernelError('data_not_found', `Google has reported nothing for ${i.page} on ${p.siteUrl} (in the days stored so far).`)
+          throw toolRefusal('data_not_found', `Google has reported nothing for ${i.page} on ${p.siteUrl} (in the days stored so far).`)
         const range = rangeOf(d, i)
         const [totalRows, series, queries] = await Promise.all([
           d.store.pageSums(p.id, range, { page: i.page }),
@@ -577,7 +583,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       handler: async (_ctx, input) => {
         const d = await deps()
         const i = changesInput.parse(input)
-        if ((i.before === undefined) !== (i.after === undefined)) throw new KernelError('invalid_input', 'Give both before and after, or neither (then the last `days` days against the days before).')
+        if ((i.before === undefined) !== (i.after === undefined)) throw toolRefusal('invalid_input', 'Give both before and after, or neither (then the last `days` days against the days before).')
         const p = await propertyOf(d, i.siteUrl, i.engine)
         const after = i.after ? rangeOf(d, { ...i.after, days: 1 }) : rangeOf(d, { days: i.days })
         const before = i.before ? rangeOf(d, { ...i.before, days: 1 }) : { from: addDays(after.from, -i.days), to: addDays(after.from, -1) }
@@ -619,7 +625,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       handler: async (_ctx, input) => {
         none.parse(input)
         const d = await deps()
-        if (!(await d.store.bingConnection())) throw new KernelError('not_configured', 'Bing Webmaster Tools is not connected yet (search_console.bing_connect).')
+        if (!(await d.store.bingConnection())) throw toolRefusal('not_configured', 'Bing Webmaster Tools is not connected yet (search_console.bing_connect).')
         const sites = await viaBing(async () => (await d.bingClient()).userSites())
         const added = new Set((await d.store.properties()).filter((p) => p.engine === 'bing').map((p) => p.siteUrl))
         return { sites: bingSitesOut(sites, added) }

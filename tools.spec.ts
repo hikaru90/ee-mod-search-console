@@ -1,13 +1,9 @@
 import type { BingClient, BingSite } from './api/bing'
 import type { SearchConsoleClient, SearchConsoleSite } from './api/client'
 import type { SearchConsoleDeps, SearchConsoleOAuth } from './tools'
-import { describe, expect, it } from 'vitest'
-import { manifestSchema } from '$lib/kernel/manifest-schema'
-import { InMemoryActivationStore, ModuleRegistry } from '$lib/kernel/modules'
-import { KernelRegistry } from '$lib/kernel/registry'
-import type { ToolContext, ToolDescriptor } from '$lib/kernel/types'
-import type { OAuthGrant } from '$lib/server/oauth'
-import { OAuthError } from '$lib/server/oauth'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { oauthError, type OAuthGrant, type ToolContext, type ToolDescriptor } from '../../contracts/sdk/official'
+import { bindTestHost } from '../../contracts/sdk/official/test-kernel'
 import { BingApiError } from './api/bing'
 import { searchConsoleManifest } from './manifest'
 import { InMemorySearchConsoleStore } from './memory-store'
@@ -38,7 +34,7 @@ function fakeOAuth(opts: { configured?: boolean } = {}) {
       },
     ],
     start: async (input) => {
-      if (opts.configured === false) throw new OAuthError('not_configured', 'Google sign-in is not set up: GOOGLE_OAUTH_CLIENT_ID is missing.')
+      if (opts.configured === false) throw oauthError('not_configured', 'Google sign-in is not set up: GOOGLE_OAUTH_CLIENT_ID is missing.')
       started.push(input)
       return { provider: 'google', authorizationUrl: `https://accounts.google.com/o/oauth2/v2/auth?state=${input.ownerId}`, expiresAt: new Date(NOW.getTime() + 600_000) }
     },
@@ -132,10 +128,12 @@ async function seed(store: InMemorySearchConsoleStore, id: string) {
   await store.replaceDay(id, '2026-12-07', [p('2026-12-07', A, 10, 100, 4)], [q('2026-12-07', A, 'kindred os', 1, 10, 9)])
 }
 
+beforeEach(() => bindTestHost())
+
+// The manifest schema and kernel registration: src/lib/module-host/official-sdk-modules.spec.ts (core).
 describe('search console module definition', () => {
   it('has a valid manifest listing exactly its tools; connecting is admin-only, reads are for members', async () => {
     const { tools } = await fixture()
-    expect(manifestSchema.safeParse(searchConsoleManifest).success).toBe(true)
     expect(searchConsoleManifest.tools).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
     expect(tools.map((t) => t.name)).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
     expect(tools.filter((t) => t.auditClass !== 'read').map((t) => t.name)).toEqual([
@@ -157,15 +155,6 @@ describe('search console module definition', () => {
     ])
   })
 
-  it('registers into a kernel: the manifest owns the search_console namespace and every tool passes registration', async () => {
-    const { tools } = await fixture()
-    const modules = new ModuleRegistry(new InMemoryActivationStore())
-    modules.register(searchConsoleManifest)
-    expect(modules.ownerOfNamespace('search_console')?.id).toBe('search-console')
-    const registry = new KernelRegistry()
-    for (const t of tools) registry.register(t)
-    expect(registry.list().map((t) => t.name)).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
-  })
 })
 
 describe('search console tools', () => {

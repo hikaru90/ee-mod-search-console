@@ -1,20 +1,19 @@
 <script lang="ts">
   /* eslint-disable svelte/no-navigation-without-resolve -- switching the property is this page + a query string */
   import type { load, actions } from './+page.server'
-  import { enhance } from '$app/forms'
-  import { page } from '$app/state'
-  import ErrorNotice from '$lib/components/error-notice.svelte'
-  import { Button } from '$lib/components/ui/button'
-  import type { PageProps } from '$lib/module-kit/types'
-  import { m } from '$lib/paraglide/messages.js'
-  import { docTitle } from '$lib/shell/title'
+  import { messageFns } from '../../../../../contracts/sdk/official'
+  import { Button, docTitle, enhance, ErrorNotice, page, uiLocale, type PageProps } from '../../../../../contracts/sdk/official/ui'
   import { joinEngines } from '../../../joined'
+  import { searchConsoleMessages } from '../../../messages'
 
   /**
    * Search Console (plan/phase-seo-modules.md §2): connect Google, add the property, the last sync,
    * and the last 28 days' top queries and pages. Every button is a search_console.* tool.
    */
   let { data, form }: PageProps<typeof load, typeof actions> = $props()
+
+  // The module's own strings (messages.ts), in the page's UI language.
+  const m = messageFns(searchConsoleMessages, uiLocale)
 
   const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   const int = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
@@ -81,11 +80,11 @@
     {#if !data.status.google.configured}
       <!-- Hosted: Cloud's relay is the way and there is no Sign-in apps page; only say it is not reachable now. -->
       {#if page.data.shell?.hosted}
-        <p class="text-xs text-foreground/70" data-testid="search-console-relay-unreachable">{m.oauth_relay_unreachable()}</p>
+        <p class="text-xs text-foreground/70" data-testid="search-console-relay-unreachable">{m.search_console_relay_unreachable()}</p>
       {:else}
         <p class="text-xs text-foreground/70">
           {m.search_console_google_not_set_up()}
-          <a class="underline underline-offset-2 hover:text-foreground" href="/settings/sign-in-apps">{m.settings_sign_in_apps_title()}</a>
+          <a class="underline underline-offset-2 hover:text-foreground" href="/settings/sign-in-apps">{m.search_console_sign_in_apps()}</a>
         </p>
       {/if}
     {:else if !data.admin}

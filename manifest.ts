@@ -1,4 +1,4 @@
-import type { ModuleManifest } from '$lib/kernel/modules'
+import type { OfficialModuleManifestFull } from '../../contracts/sdk/official'
 import { SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_NAMESPACE, SEARCH_CONSOLE_TOOL_NAMES } from './types'
 
 /**
@@ -7,7 +7,7 @@ import { SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_NAMESPACE, SEARCH_CONSOLE_TOOL
  * Webmaster Tools API key (stored sealed through ctx.secrets). Needs no other module;
  * reads our pages through the Website tools when linking URLs (not yet).
  */
-export const searchConsoleManifest: ModuleManifest = {
+export const searchConsoleManifest: OfficialModuleManifestFull = {
   id: SEARCH_CONSOLE_MODULE_ID,
   name: 'SEO',
   version: '0.2.0',

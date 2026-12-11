@@ -1,6 +1,11 @@
 import type { SearchConsoleDeps } from './tools'
-import type { OfficialModuleContext } from '$lib/module-host/context'
-import type { OAuthClient } from '$lib/server/oauth'
+import {
+  oauthOf,
+  secretsOf,
+  type ModuleOAuthClient,
+  type ModuleSecrets,
+  type OfficialModuleContext,
+} from '../../contracts/sdk/official'
 import { createBingClient } from './api/bing'
 import { createSearchConsoleClient } from './api/client'
 import { connectionOf } from './connection'
@@ -9,21 +14,22 @@ import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } f
 
 /**
  * The running module's wiring: official.ts binds the module context on every load (tools and
- * start), before anything can use it; tools, the background tick and the page read it here.
- *  - store: the module's own tables on its own role (`ctx.db()`, asked where the query runs);
- *  - oauth: the host OAuth client, declared once per load (Google, webmasters.readonly);
- *  - secrets: the host's seal for this module's secrets (the Bing API key is stored sealed);
+ * start), before anything can use it; tools and the background tick read it here. All through the
+ * SDK context the core's module host injects (plan/phase-module-repos.md R1, R3):
+ *  - store: the module's own tables on its own role (`ctx.data.db()`, asked where the query runs);
+ *  - oauth: the host OAuth client (`oauthOf(ctx)`), declared once per load (Google, webmasters.readonly);
+ *  - secrets: the host's seal for this module's secrets (`secretsOf(ctx)`; the Bing API key is stored sealed);
  *  - API clients read with the grant's access token (refreshed by the host) or the opened Bing key.
  */
 
-type Bound = { db: OfficialModuleContext['db']; oauth: OAuthClient; secrets: OfficialModuleContext['secrets'] }
+type Bound = { db: () => ReturnType<OfficialModuleContext['data']['db']>; oauth: ModuleOAuthClient; secrets: ModuleSecrets }
 let bound: Bound | null = null
 
-export function bindSearchConsole(ctx: Pick<OfficialModuleContext, 'db' | 'oauth' | 'secrets'>): void {
+export function bindSearchConsole(ctx: OfficialModuleContext): void {
   bound = {
-    db: ctx.db,
-    oauth: ctx.oauth.client(SEARCH_CONSOLE_MODULE_ID, { providers: { google: { scopes: [SEARCH_CONSOLE_SCOPE] } } }),
-    secrets: ctx.secrets,
+    db: () => ctx.data.db(),
+    oauth: oauthOf(ctx).client(SEARCH_CONSOLE_MODULE_ID, { providers: { google: { scopes: [SEARCH_CONSOLE_SCOPE] } } }),
+    secrets: secretsOf(ctx),
   }
 }
 

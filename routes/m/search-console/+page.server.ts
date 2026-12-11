@@ -1,17 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { error, fail, redirect } from '@sveltejs/kit'
-import { KernelError } from '$lib/kernel/errors'
-import type { ToolContext } from '$lib/kernel/types'
-import type { Actions, PageServerLoad } from '$lib/module-kit/types'
-import { getUserRole, isAdminRole, kernelRolesFor } from '$lib/server/auth/user-role'
-import { appKernel } from '$lib/server/boot'
-import { errorReport } from '$lib/server/errors/report'
+import { pageHost, toolErrorCode, type PageErrorReport, type RegistryCall } from '../../../../../contracts/sdk/official'
+import type { Actions, ModuleRequestEvent, PageServerLoad } from '../../../../../contracts/sdk/official/ui/types'
 
 /**
  * /m/search-console (SEO): Google | Bing | Both. Connect Google or paste a Bing key, pick the property,
  * see the last sync, and the last 28 days' top queries and pages; Both puts one site's two engines
  * side by side (never summed). A client of the search_console.* tools only (run as the signed-in member
- * through the kernel registry), so the CLI, MCP and the agent do exactly what this page does.
+ * through the kernel registry), so the CLI, MCP and the agent do exactly what this page does. What it
+ * needs from the core comes from the SDK page host (contracts/sdk/official/pages.ts).
  */
 
 type Engine = 'google' | 'bing'
@@ -41,28 +38,28 @@ type Report = {
 }
 type Sites = { account: string | null; sites: Array<{ siteUrl: string; permissionLevel: string; added: boolean }> }
 
-async function member(locals: App.Locals): Promise<{ ctx: ToolContext; admin: boolean }> {
+async function member(locals: ModuleRequestEvent['locals']): Promise<{ ctx: RegistryCall; admin: boolean }> {
   if (!locals.user) error(401, 'Sign in to see Search Console.')
-  const role = await getUserRole(locals.user.id)
-  if (!role) error(403, 'Only a member of this company sees its Search Console.')
-  return { ctx: { principal: { id: locals.user.id, kind: 'human', roles: kernelRolesFor(role) }, requestId: randomUUID() }, admin: isAdminRole(role) }
+  const m = await pageHost().member(locals.user.id)
+  if (!m) error(403, 'Only a member of this company sees its Search Console.')
+  return { ctx: { principal: { id: m.id, kind: 'human', roles: m.roles }, requestId: randomUUID() }, admin: m.admin }
 }
 
-async function run<T>(ctx: ToolContext, tool: string, input: Record<string, unknown>): Promise<T> {
-  return (await (await appKernel()).registry.execute(tool, input, ctx)) as T
+async function run<T>(ctx: RegistryCall, tool: string, input: Record<string, unknown>): Promise<T> {
+  return (await pageHost().run(tool, input, ctx)) as T
 }
 
 type Done<T> = { ok: true; value: T } | { ok: false; failure: ReturnType<typeof refused> }
-const refused = (action: string, attempted: string, tool: string, input: Record<string, unknown>, err: KernelError) =>
-  fail(400, { action, ...errorReport(err, { attempted, tool, input, plain: () => err.message }) })
+const refused = (action: string, attempted: string, tool: string, input: Record<string, unknown>, err: Error) =>
+  fail(400, { action, ...pageHost().errorReport(err, { attempted, tool, input, plain: () => err.message }) })
 
-/** An action's tool call: a refusal (a KernelError, its message says what to do) is shown; anything else is a crash. */
-async function act<T>(action: string, attempted: string, tool: string, input: Record<string, unknown>, ctx: ToolContext): Promise<Done<T>> {
+/** An action's tool call: a refusal (a kernel refusal, its message says what to do) is shown; anything else is a crash. */
+async function act<T>(action: string, attempted: string, tool: string, input: Record<string, unknown>, ctx: RegistryCall): Promise<Done<T>> {
   try {
     return { ok: true, value: await run<T>(ctx, tool, input) }
   } catch (err) {
-    if (!(err instanceof KernelError)) throw err
-    return { ok: false, failure: refused(action, attempted, tool, input, err) }
+    if (toolErrorCode(err) === null) throw err
+    return { ok: false, failure: refused(action, attempted, tool, input, err as Error) }
   }
 }
 
@@ -79,7 +76,7 @@ function hostOf(siteUrl: string): string {
   return host.toLowerCase().replace(/^www\./, '')
 }
 
-async function reportFor(ctx: ToolContext, p: Property): Promise<Report> {
+async function reportFor(ctx: RegistryCall, p: Property): Promise<Report> {
   const input = { siteUrl: p.siteUrl, engine: p.engine, days: 28, limit: 25 }
   const [q, pg] = await Promise.all([
     run<{ range: { from: string; to: string }; queries: Array<Metrics & { query: string }> }>(ctx, 'search_console.top_queries', input),
@@ -88,8 +85,8 @@ async function reportFor(ctx: ToolContext, p: Property): Promise<Report> {
   return { range: q.range, queries: q.queries, pages: pg.pages }
 }
 
-const listingFailed = (attempted: string, tool: string, err: unknown) =>
-  errorReport(err, { attempted, tool, input: {}, plain: (e) => (e instanceof Error ? e.message : String(e)) })
+const listingFailed = (attempted: string, tool: string, err: unknown): PageErrorReport =>
+  pageHost().errorReport(err, { attempted, tool, input: {}, plain: (e) => (e instanceof Error ? e.message : String(e)) })
 
 export const load = (async ({ locals, url }) => {
   const { ctx, admin } = await member(locals)
@@ -102,9 +99,9 @@ export const load = (async ({ locals, url }) => {
   const bing = status.properties.filter((p) => p.engine === 'bing')
 
   let sites: Sites | null = null
-  let sitesError: ReturnType<typeof errorReport> | null = null
+  let sitesError: PageErrorReport | null = null
   let bingSites: BingSites | null = null
-  let bingSitesError: ReturnType<typeof errorReport> | null = null
+  let bingSitesError: PageErrorReport | null = null
   let property: Property | null = null
   let report: Report | null = null
   let bingProperty: Property | null = null
