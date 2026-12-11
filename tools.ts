@@ -10,7 +10,7 @@ import {
   type OAuthErrorCode,
   type ToolContext,
   type ToolDescriptor,
-} from '../../contracts/sdk/official'
+} from 'eigen-sdk/official'
 import { BingApiError } from './api/bing'
 import { connectionIdOf, connectionOf } from './connection'
 import { changesBetween, finalize, type Metrics } from './metrics'

@@ -1,4 +1,4 @@
-import { defineMessages } from '../../contracts/sdk/official'
+import { defineMessages } from 'eigen-sdk/official'
 
 /**
  * The SEO module's own strings (plan/phase-module-repos.md, i18n): every language the app speaks.

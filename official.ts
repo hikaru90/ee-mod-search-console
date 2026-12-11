@@ -5,7 +5,7 @@
 // start() arms the sync tick (every minute, outside any request): while the module is on, every due
 // property syncs in the background (sync/schedule.ts: never synced, asked for by sync_now, or the
 // daily run). stop() clears it.
-import { defineOfficialModule, type OfficialModuleContext } from '../../contracts/sdk/official'
+import { defineOfficialModule, type OfficialModuleContext } from 'eigen-sdk/official'
 import { bindSearchConsole, searchConsoleDeps } from './live'
 import { searchConsoleManifest } from './manifest'
 import { runDueSyncs } from './sync/schedule'

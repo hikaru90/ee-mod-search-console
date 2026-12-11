@@ -1,4 +1,4 @@
-import type { OfficialModuleManifestFull } from '../../contracts/sdk/official'
+import type { OfficialModuleManifestFull } from 'eigen-sdk/official'
 import { SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_NAMESPACE, SEARCH_CONSOLE_TOOL_NAMES } from './types'
 
 /**

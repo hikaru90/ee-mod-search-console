@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { error, fail, redirect } from '@sveltejs/kit'
-import { pageHost, toolErrorCode, type PageErrorReport, type RegistryCall } from '../../../../../contracts/sdk/official'
-import type { Actions, ModuleRequestEvent, PageServerLoad } from '../../../../../contracts/sdk/official/ui/types'
+import { pageHost, toolErrorCode, type PageErrorReport, type RegistryCall } from 'eigen-sdk/official'
+import type { Actions, ModuleRequestEvent, PageServerLoad } from 'eigen-sdk/official/ui/types'
 
 /**
  * /m/search-console (SEO): Google | Bing | Both. Connect Google or paste a Bing key, pick the property,

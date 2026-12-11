@@ -5,7 +5,7 @@ import {
   type ModuleOAuthClient,
   type ModuleSecrets,
   type OfficialModuleContext,
-} from '../../contracts/sdk/official'
+} from 'eigen-sdk/official'
 import { createBingClient } from './api/bing'
 import { createSearchConsoleClient } from './api/client'
 import { connectionOf } from './connection'

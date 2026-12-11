@@ -1,8 +1,8 @@
 <script lang="ts">
   /* eslint-disable svelte/no-navigation-without-resolve -- switching the property is this page + a query string */
   import type { load, actions } from './+page.server'
-  import { messageFns } from '../../../../../contracts/sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, page, uiLocale, type PageProps } from '../../../../../contracts/sdk/official/ui'
+  import { messageFns } from 'eigen-sdk/official'
+  import { Button, docTitle, enhance, ErrorNotice, page, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
   import { joinEngines } from '../../../joined'
   import { searchConsoleMessages } from '../../../messages'
 
