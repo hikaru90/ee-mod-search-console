@@ -163,6 +163,26 @@ describe('Search Console API client', () => {
     await expect(api.listSitemaps('sc-domain:x.de')).rejects.toMatchObject({ kind: 'auth', status: 403, reason: 'forbidden' })
   })
 
+  it('403 for a token without the Search Console scope says the permission was left unticked', async () => {
+    const { api } = client([
+      {
+        status: 403,
+        body: {
+          error: {
+            code: 403,
+            message: 'Request had insufficient authentication scopes.',
+            status: 'PERMISSION_DENIED',
+            errors: [{ reason: 'insufficientPermissions', message: 'x' }],
+            details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }],
+          },
+        },
+      },
+    ])
+    const err = await api.listSites().catch((e: unknown) => e)
+    expect(err).toMatchObject({ kind: 'auth', status: 403, reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' })
+    expect((err as Error).message).toMatch(/does not include Search Console access.*connect again/)
+  })
+
   it('403 with a quota reason, and 429, are quota errors', async () => {
     const a = client([{ status: 403, body: { error: { code: 403, message: 'Quota exceeded', errors: [{ reason: 'quotaExceeded' }] } } }])
     await expect(a.api.listSites()).rejects.toMatchObject({ kind: 'quota', reason: 'quotaExceeded' })

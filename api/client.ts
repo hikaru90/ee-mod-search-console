@@ -100,8 +100,12 @@ const errorBody = z.object({
     message: z.string().optional(),
     status: z.string().optional(),
     errors: z.array(z.object({ reason: z.string().optional(), message: z.string().optional() })).optional(),
+    details: z.array(z.object({ reason: z.string().optional() })).optional(),
   }),
 })
+
+/** Google's ErrorInfo reason for a token without the API's scope (google.rpc.ErrorInfo, protocol enum). */
+const SCOPE_MISSING = 'ACCESS_TOKEN_SCOPE_INSUFFICIENT'
 
 /** Google's documented quota reasons (errors[].reason) and gRPC status, as protocol enums. */
 const QUOTA_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded', 'dailyLimitExceeded'])
@@ -114,6 +118,13 @@ function classify(status: number, body: unknown): SearchConsoleApiError {
   const detail = err?.message ?? `HTTP ${status}`
   if (status === 429 || grpc === 'RESOURCE_EXHAUSTED' || (reason !== null && QUOTA_REASONS.has(reason)))
     return new SearchConsoleApiError('quota', `Search Console quota reached: ${detail}`, status, reason ?? grpc)
+  if (status === 403 && err?.details?.some((d) => d.reason === SCOPE_MISSING))
+    return new SearchConsoleApiError(
+      'auth',
+      'Your Google sign-in does not include Search Console access (the permission was left unticked on Google’s screen): disconnect Google here and connect again, ticking every box.',
+      status,
+      SCOPE_MISSING,
+    )
   if (status === 401 || status === 403)
     return new SearchConsoleApiError(
       'auth',
