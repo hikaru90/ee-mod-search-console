@@ -59,7 +59,7 @@ describe('Search Console sync schedule', () => {
         throw new Error('Search Console quota reached: daily limit')
       },
     }
-    const deps: SyncDeps = { now: () => NOW, store, clientFor: (p) => (p.id === failing.id ? broken : empty) }
+    const deps: SyncDeps = { now: () => NOW, store, clientFor: (p) => (p.id === failing.id ? broken : empty), bingClient: async () => { throw new Error('no Bing in this spec') } }
     const out = await runDueSyncs(deps)
     expect(out.map((o) => [o.propertyId, o.status])).toEqual([
       [failing.id, 'failed'],
