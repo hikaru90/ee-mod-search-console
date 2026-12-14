@@ -69,6 +69,8 @@ export const SEARCH_CONSOLE_SCOPE = 'https://www.googleapis.com/auth/webmasters.
 export const BACKFILL_MONTHS = 16
 /** Google still changes the newest days: every run re-pulls this many days ending yesterday. */
 export const REPULL_DAYS = 3
+/** Days per Google Search Analytics range request (matches the default 28-day view; bisected if a chunk hits ROW_LIMIT). */
+export const SYNC_CHUNK_DAYS = 28
 /** Google's maximum rows per searchAnalytics.query page. */
 export const ROW_LIMIT = 25_000
 /** Search Console reports days in Pacific time; "yesterday" is Google's yesterday. */

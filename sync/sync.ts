@@ -1,17 +1,21 @@
 import type { BingClient } from '../api/bing'
 import type { SearchAnalyticsDimension, SearchAnalyticsRow, SearchConsoleClient } from '../api/client'
-import type { Day, PageDayRow, QueryDayRow, SearchConsoleProperty, SearchConsoleStore } from '../types'
+import { ROW_LIMIT, SYNC_CHUNK_DAYS, type Day, type DayRange, type PageDayRow, type QueryDayRow, type SearchConsoleProperty, type SearchConsoleStore } from '../types'
 import { pullBing } from './bing'
 import { daysBetween } from './days'
-import { lastCompleteDay, syncWindow, type SyncWindow } from './window'
+import { chunkRange, lastCompleteDay, syncWindows, type SyncOrder, type SyncWindow } from './window'
 
 /**
- * One property's sync: the days of its window (window.ts), oldest first, one day at a time. Each
- * day is two Search Analytics requests — page totals (page,date) and query rows
- * (page,query,date[,country][,device]) — and one store.replaceDay, so a re-pulled day replaces what
- * was stored and an interrupted backfill resumes at the day after the last one stored.
+ * One property's sync: the segments of its plan (window.ts) in chunks of up to SYNC_CHUNK_DAYS.
+ * Backfills run newest-first so the default 28-day view has numbers after the first chunk while
+ * older history fills in behind it; incremental/catch-up runs oldest-first. Each chunk is two
+ * Search Analytics requests — page totals (page,date) and query rows
+ * (page,query,date[,country][,device]) — and bisects automatically down to one day if a multi-day
+ * chunk hits ROW_LIMIT so large properties are never truncated. Each day in the chunk is persisted
+ * via store.replaceDay, so re-pulled days replace what was stored and an interrupted backfill
+ * resumes without gaps.
  *
- * A failure stops the run at that day, is recorded on the property (search_console.status shows it)
+ * A failure stops the run at that chunk, is recorded on the property (search_console.status shows it)
  * and is thrown: nothing is skipped silently.
  *
  * A Bing property (engine 'bing') syncs differently: Bing answers its whole history (about 6 months)
@@ -38,19 +42,25 @@ function keyIndex(dimensions: SearchAnalyticsDimension[], name: SearchAnalyticsD
   return i
 }
 
-function assertDayKey(row: SearchAnalyticsRow, i: number, day: Day): void {
-  if (row.keys[i] !== day) throw new Error(`Search Console returned a row of ${row.keys[i]} for the request of ${day}`)
+function assertDayInRange(row: SearchAnalyticsRow, i: number, range: DayRange): Day {
+  const day = row.keys[i]
+  if (day < range.from || day > range.to) {
+    const asked = range.from === range.to ? range.from : `${range.from}..${range.to}`
+    throw new Error(`Search Console returned a row of ${day} for the request of ${asked}`)
+  }
+  return day
 }
 
-export async function pullDay(client: SearchConsoleClient, property: SearchConsoleProperty, day: Day): Promise<{ pages: PageDayRow[]; queries: QueryDayRow[] }> {
-  const base = { startDate: day, endDate: day, type: 'web' as const, dataState: 'all' as const }
+type RangePull =
+  | { saturated: true }
+  | { saturated: false; pagesByDay: Map<Day, PageDayRow[]>; queriesByDay: Map<Day, QueryDayRow[]> }
+
+export async function pullRange(client: SearchConsoleClient, property: SearchConsoleProperty, range: DayRange): Promise<RangePull> {
+  const base = { startDate: range.from, endDate: range.to, type: 'web' as const, dataState: 'all' as const }
 
   const pageDims: SearchAnalyticsDimension[] = ['page', 'date']
   const pageRows = await client.searchAnalytics(property.siteUrl, { ...base, dimensions: pageDims })
-  const pages = pageRows.map((r) => {
-    assertDayKey(r, keyIndex(pageDims, 'date'), day)
-    return { day, page: r.keys[keyIndex(pageDims, 'page')], clicks: r.clicks, impressions: r.impressions, position: r.position }
-  })
+  if (range.from < range.to && pageRows.length >= ROW_LIMIT) return { saturated: true }
 
   const queryDims: SearchAnalyticsDimension[] = [
     'page',
@@ -60,20 +70,83 @@ export async function pullDay(client: SearchConsoleClient, property: SearchConso
     ...(property.queryDimensions.device ? (['device'] as const) : []),
   ]
   const queryRows = await client.searchAnalytics(property.siteUrl, { ...base, dimensions: queryDims })
-  const queries = queryRows.map((r) => {
-    assertDayKey(r, keyIndex(queryDims, 'date'), day)
-    return {
+  if (range.from < range.to && queryRows.length >= ROW_LIMIT) return { saturated: true }
+
+  const pageDateIdx = keyIndex(pageDims, 'date')
+  const pageUrlIdx = keyIndex(pageDims, 'page')
+  const pagesByDay = new Map<Day, PageDayRow[]>()
+  for (const r of pageRows) {
+    const day = assertDayInRange(r, pageDateIdx, range)
+    const list = pagesByDay.get(day) ?? []
+    list.push({ day, page: r.keys[pageUrlIdx], clicks: r.clicks, impressions: r.impressions, position: r.position })
+    pagesByDay.set(day, list)
+  }
+
+  const queryDateIdx = keyIndex(queryDims, 'date')
+  const queryUrlIdx = keyIndex(queryDims, 'page')
+  const queryTextIdx = keyIndex(queryDims, 'query')
+  const countryIdx = property.queryDimensions.country ? keyIndex(queryDims, 'country') : -1
+  const deviceIdx = property.queryDimensions.device ? keyIndex(queryDims, 'device') : -1
+  const queriesByDay = new Map<Day, QueryDayRow[]>()
+  for (const r of queryRows) {
+    const day = assertDayInRange(r, queryDateIdx, range)
+    const list = queriesByDay.get(day) ?? []
+    list.push({
       day,
-      page: r.keys[keyIndex(queryDims, 'page')],
-      query: r.keys[keyIndex(queryDims, 'query')],
-      country: property.queryDimensions.country ? r.keys[keyIndex(queryDims, 'country')] : null,
-      device: property.queryDimensions.device ? r.keys[keyIndex(queryDims, 'device')] : null,
+      page: r.keys[queryUrlIdx],
+      query: r.keys[queryTextIdx],
+      country: countryIdx >= 0 ? r.keys[countryIdx] : null,
+      device: deviceIdx >= 0 ? r.keys[deviceIdx] : null,
       clicks: r.clicks,
       impressions: r.impressions,
       position: r.position,
+    })
+    queriesByDay.set(day, list)
+  }
+
+  return { saturated: false, pagesByDay, queriesByDay }
+}
+
+async function syncRange(
+  client: SearchConsoleClient,
+  store: SearchConsoleStore,
+  property: SearchConsoleProperty,
+  range: DayRange,
+  order: SyncOrder,
+): Promise<{ days: number; pageRows: number; queryRows: number }> {
+  const pulled = await pullRange(client, property, range)
+  if (pulled.saturated) {
+    const allDays = daysBetween(range.from, range.to)
+    const mid = Math.floor(allDays.length / 2)
+    const left: DayRange = { from: allDays[0], to: allDays[mid - 1] }
+    const right: DayRange = { from: allDays[mid], to: allDays[allDays.length - 1] }
+    const halves = order === 'newest-first' ? [right, left] : [left, right]
+    let days = 0
+    let pageRows = 0
+    let queryRows = 0
+    for (const half of halves) {
+      const part = await syncRange(client, store, property, half, order)
+      days += part.days
+      pageRows += part.pageRows
+      queryRows += part.queryRows
     }
-  })
-  return { pages, queries }
+    return { days, pageRows, queryRows }
+  }
+
+  const allDays = daysBetween(range.from, range.to)
+  if (order === 'newest-first') allDays.reverse()
+  let days = 0
+  let pageRows = 0
+  let queryRows = 0
+  for (const day of allDays) {
+    const pages = pulled.pagesByDay.get(day) ?? []
+    const queries = pulled.queriesByDay.get(day) ?? []
+    await store.replaceDay(property.id, day, pages, queries)
+    days += 1
+    pageRows += pages.length
+    queryRows += queries.length
+  }
+  return { days, pageRows, queryRows }
 }
 
 export async function syncProperty(deps: SyncDeps, propertyId: string): Promise<SyncOutcome> {
@@ -81,18 +154,19 @@ export async function syncProperty(deps: SyncDeps, propertyId: string): Promise<
   if (!property) throw new Error(`No Search Console property ${propertyId}`)
   if (!(await deps.store.beginSync(propertyId, deps.now()))) return { status: 'busy', propertyId }
   if (property.engine === 'bing') return syncBing(deps, property)
-  const window = syncWindow(deps.now(), property.syncedThrough)
+  const segments = syncWindows(deps.now(), property.syncedFrom, property.syncedThrough)
   let days = 0
   let pageRows = 0
   let queryRows = 0
   try {
     const client = deps.clientFor(property)
-    for (const day of daysBetween(window.from, window.to)) {
-      const { pages, queries } = await pullDay(client, property, day)
-      await deps.store.replaceDay(propertyId, day, pages, queries)
-      days += 1
-      pageRows += pages.length
-      queryRows += queries.length
+    for (const segment of segments) {
+      for (const chunk of chunkRange(segment.from, segment.to, SYNC_CHUNK_DAYS, segment.order)) {
+        const part = await syncRange(client, deps.store, property, chunk, segment.order)
+        days += part.days
+        pageRows += part.pageRows
+        queryRows += part.queryRows
+      }
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -100,6 +174,9 @@ export async function syncProperty(deps: SyncDeps, propertyId: string): Promise<
     throw err
   }
   await deps.store.finishSync(propertyId, { status: 'ok' }, deps.now())
+  const from = segments.reduce((min, s) => (s.from < min ? s.from : min), segments[0].from)
+  const to = segments.reduce((max, s) => (s.to > max ? s.to : max), segments[0].to)
+  const window: SyncWindow = { kind: segments.some((s) => s.kind === 'backfill') ? 'backfill' : 'incremental', from, to }
   return { status: 'synced', propertyId, window, days, pageRows, queryRows }
 }
 

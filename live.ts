@@ -65,7 +65,7 @@ export async function searchConsoleDeps(): Promise<SearchConsoleDeps> {
   const sql = db()
   const store = new PgSearchConsoleStore(sql)
   const clientForOwner = (ownerId: string) =>
-    createSearchConsoleClient({ getAccessToken: () => oauth.accessToken(ownerId, 'google'), fetch: (input, init) => fetch(input, init) })
+    createSearchConsoleClient({ getAccessToken: () => oauth.accessToken(ownerId, 'google'), fetch: httpFetch })
   const bingClientWithKey = (apiKey: string) => createBingClient({ apiKey, fetch: httpFetch })
   return {
     now: () => new Date(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, addMonths, dayCount, dayIn, daysBetween } from './days'
-import { lastCompleteDay, syncWindow } from './window'
+import { chunkRange, lastCompleteDay, syncWindows } from './window'
 
 // 2026-12-09 10:00 UTC = 02:00 on Dec 9 in Los Angeles: Google's yesterday is Dec 8.
 const NOW = new Date('2026-12-09T10:00:00Z')
@@ -32,36 +32,57 @@ describe('days', () => {
   })
 })
 
-describe('sync window', () => {
+describe('sync windows', () => {
   it('ends on Google’s yesterday (Pacific time), not the UTC one', () => {
     expect(lastCompleteDay(NOW)).toBe('2026-12-08')
     // 05:00 UTC Dec 9 is still Dec 8 in Los Angeles: yesterday there is Dec 7.
     expect(lastCompleteDay(new Date('2026-12-09T05:00:00Z'))).toBe('2026-12-07')
   })
 
-  it('first run backfills the 16 months Google keeps, ending yesterday', () => {
-    const w = syncWindow(NOW, null)
-    expect(w).toEqual({ kind: 'backfill', from: '2025-08-09', to: '2026-12-08' })
-    expect(dayCount(w.from, w.to)).toBe(487)
+  it('first run backfills the 16 months Google keeps, newest first', () => {
+    const ws = syncWindows(NOW, null, null)
+    expect(ws).toEqual([{ kind: 'backfill', from: '2025-08-09', to: '2026-12-08', order: 'newest-first' }])
+    expect(dayCount(ws[0].from, ws[0].to)).toBe(487)
   })
 
-  it('a run the day after re-pulls the last 3 days', () => {
-    expect(syncWindow(NOW, '2026-12-07')).toEqual({ kind: 'incremental', from: '2026-12-06', to: '2026-12-08' })
+  it('a run the day after re-pulls only the last 3 days once backfilled', () => {
+    expect(syncWindows(NOW, '2025-08-09', '2026-12-07')).toEqual([{ kind: 'incremental', from: '2026-12-06', to: '2026-12-08', order: 'oldest-first' }])
   })
 
   it('a second run on the same day still re-pulls the last 3 days', () => {
-    expect(syncWindow(NOW, '2026-12-08')).toEqual({ kind: 'incremental', from: '2026-12-06', to: '2026-12-08' })
+    expect(syncWindows(NOW, '2025-08-09', '2026-12-08')).toEqual([{ kind: 'incremental', from: '2026-12-06', to: '2026-12-08', order: 'oldest-first' }])
   })
 
   it('missed runs catch up from the day after the last stored day', () => {
-    expect(syncWindow(NOW, '2026-11-20')).toEqual({ kind: 'incremental', from: '2026-11-21', to: '2026-12-08' })
+    expect(syncWindows(NOW, '2025-08-09', '2026-11-20')).toEqual([{ kind: 'incremental', from: '2026-11-21', to: '2026-12-08', order: 'oldest-first' }])
   })
 
-  it('an interrupted backfill resumes where it stopped', () => {
-    expect(syncWindow(NOW, '2025-12-31')).toEqual({ kind: 'incremental', from: '2026-01-01', to: '2026-12-08' })
+  it('an interrupted newest-first backfill refreshes recent days then resumes older history backwards', () => {
+    expect(syncWindows(NOW, '2026-11-11', '2026-12-08')).toEqual([
+      { kind: 'incremental', from: '2026-12-06', to: '2026-12-08', order: 'oldest-first' },
+      { kind: 'backfill', from: '2025-08-09', to: '2026-11-10', order: 'newest-first' },
+    ])
+  })
+
+  it('an interrupted oldest-first backfill catches up forward to yesterday', () => {
+    expect(syncWindows(NOW, '2025-08-09', '2025-12-31')).toEqual([{ kind: 'incremental', from: '2026-01-01', to: '2026-12-08', order: 'oldest-first' }])
   })
 
   it('offline longer than 16 months: resumes at Google’s oldest day, not before', () => {
-    expect(syncWindow(NOW, '2024-01-01')).toEqual({ kind: 'incremental', from: '2025-08-09', to: '2026-12-08' })
+    expect(syncWindows(NOW, '2023-01-01', '2024-01-01')).toEqual([{ kind: 'incremental', from: '2025-08-09', to: '2026-12-08', order: 'oldest-first' }])
+  })
+
+  it('chunks ranges cleanly in both directions', () => {
+    expect(chunkRange('2026-12-01', '2026-12-08', 3, 'newest-first')).toEqual([
+      { from: '2026-12-06', to: '2026-12-08' },
+      { from: '2026-12-03', to: '2026-12-05' },
+      { from: '2026-12-01', to: '2026-12-02' },
+    ])
+    expect(chunkRange('2026-12-01', '2026-12-08', 3, 'oldest-first')).toEqual([
+      { from: '2026-12-01', to: '2026-12-03' },
+      { from: '2026-12-04', to: '2026-12-06' },
+      { from: '2026-12-07', to: '2026-12-08' },
+    ])
+    expect(chunkRange('2026-12-09', '2026-12-08', 3, 'newest-first')).toEqual([])
   })
 })
