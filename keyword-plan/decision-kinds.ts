@@ -32,7 +32,7 @@ export const PAGE_FIT_TEXT_CHARS = 2_000
 
 export const PAGE_FIT_DEF: DecisionKindSpec<PageFitInput, PageFit> = {
   id: 'search_console.page_fit',
-  module: 'search_console',
+  module: 'search-console',
   title: 'Does this page answer the search?',
   instructions:
     'A company wants its website to be found on Google for the search below. Judge whether this page of its website is the page a person typing that search wants to land on: does the page answer what they are looking for?',
@@ -79,7 +79,7 @@ export type QueryIntentInput = {
 
 export const QUERY_INTENT_DEF: DecisionKindSpec<QueryIntentInput, QueryIntent> = {
   id: 'search_console.query_intent',
-  module: 'search_console',
+  module: 'search-console',
   title: 'What does this search want?',
   instructions:
     'A person typed the search below into Google, and Google showed them this company’s website. What does the person want?',
@@ -119,7 +119,7 @@ const pageState = (label: string, p: PagesRedundancyInput['a']) =>
 
 export const PAGES_REDUNDANCY_DEF: DecisionKindSpec<PagesRedundancyInput, PagesRedundancy> = {
   id: 'search_console.pages_redundancy',
-  module: 'search_console',
+  module: 'search-console',
   title: 'Are these two pages the same page?',
   instructions:
     'Two pages of one website both answer the search below, and Google shows both for it. Would a visitor lose anything if one of them were folded into the other?',
