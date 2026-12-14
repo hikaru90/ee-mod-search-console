@@ -6,9 +6,12 @@
 // property syncs in the background (sync/schedule.ts: never synced, asked for by sync_now, or the
 // daily run), every site reading search_console.crawl_site asked for (and the ones the module asks for
 // itself: never read, a week old, a keyword plan waiting), the keyword plans (plans/jobs.ts: work out,
-// deploy, re-check). stop() clears it.
+// deploy, re-check), and DataForSEO's jobs (dataforseo/schedule.ts: rank checks, the targets' monthly
+// numbers, the weekly AI answers; nothing without a login and a monthly limit). stop() clears it.
 import { defineOfficialModule, type OfficialModuleContext } from 'eigen-sdk/official'
-import { bindSearchConsole, searchConsoleDeps } from './live'
+import { bindSearchConsole, dataForSeoDeps, searchConsoleDeps } from './live'
+import { runDueDataForSeo } from './dataforseo/schedule'
+import { createDataForSeoTools } from './dataforseo/tools'
 import { searchConsoleManifest } from './manifest'
 import { runDueCrawls } from './site/crawl'
 import { runDueSyncs } from './sync/schedule'
@@ -52,6 +55,12 @@ export async function searchConsoleTick(ctx: Pick<OfficialModuleContext, 'activa
     }
     const rechecked = await runRechecks(d)
     if (rechecked.length) console.info('[search-console] keyword plans re-checked', { plans: rechecked })
+    // DataForSEO: what is due (outcomes are kept in dfs_schedule.last_runs and shown on the Keywords tab).
+    const dfs = await dataForSeoDeps()
+    for (const o of await runDueDataForSeo({ store: dfs.dfs, gateway: dfs.gateway, now: dfs.now })) {
+      if (o.ok) console.info('[search-console] dataforseo', { job: o.job, result: o.result })
+      else console.error('[search-console] dataforseo job failed (kept in its last run; tried again in an hour or on run_now)', { job: o.job, code: o.code, error: o.error })
+    }
   })()
   try {
     await running
@@ -64,7 +73,7 @@ export default defineOfficialModule({
   manifest: searchConsoleManifest,
   tools: (ctx: OfficialModuleContext) => {
     bindSearchConsole(ctx)
-    return createSearchConsoleTools(searchConsoleDeps)
+    return [...createSearchConsoleTools(searchConsoleDeps), ...createDataForSeoTools(dataForSeoDeps)]
   },
   start: (ctx: OfficialModuleContext) => {
     bindSearchConsole(ctx)

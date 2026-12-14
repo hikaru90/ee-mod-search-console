@@ -11,6 +11,7 @@ import { InMemorySiteStore } from './site/memory-store'
 import { sitePage } from './site/store-contract'
 import { createSearchConsoleTools } from './tools'
 import { SEARCH_CONSOLE_TOOL_NAMES, type PageDayRow, type QueryDayRow } from './types'
+import { DFS_TOOL_NAMES } from './dataforseo/types'
 import { InMemoryPlanStore } from './plans/memory-store'
 import { ALTERNATIVES, ALTERNATIVES_JS, chatDouble, GOOD_EDITS, gwPlan, siteFiles } from './plans/site-fixture'
 import { verdictOf } from './plans/verdict'
@@ -164,7 +165,7 @@ beforeEach(() => bindTestHost())
 describe('search console module definition', () => {
   it('has a valid manifest listing exactly its tools; connecting is admin-only, reads are for members', async () => {
     const { tools } = await fixture()
-    expect(searchConsoleManifest.tools).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
+    expect(searchConsoleManifest.tools).toEqual([...SEARCH_CONSOLE_TOOL_NAMES, ...DFS_TOOL_NAMES])
     expect(tools.map((t) => t.name)).toEqual([...SEARCH_CONSOLE_TOOL_NAMES])
     expect(tools.filter((t) => t.auditClass !== 'read').map((t) => t.name)).toEqual([
       'search_console.connect',

@@ -7,6 +7,8 @@ import { PgSearchConsoleStore } from './db-store'
 import { describeSearchConsoleStore } from './store-contract'
 import { PgPlanStore } from './plans/db-store'
 import { describePlanStore } from './plans/store-contract'
+import { PgDfsStore } from './dataforseo/db-store'
+import { describeDfsStore } from './dataforseo/store-contract'
 
 /**
  * The Postgres SearchConsoleStore on a real Postgres (the core's test DB, :5433), AS THE MODULE ROLE
@@ -83,16 +85,48 @@ describe.skipIf(!url)('Search Console store (Postgres, module role)', () => {
   })
 
   it('runs every migration as the module role inside its own schema, which holds its tables', async () => {
-    expect(applied).toEqual(['0001_init', '0002_bing', '0003_site', '0004_keyword_plans'])
+    expect(applied).toEqual(['0001_init', '0002_bing', '0003_site', '0004_keyword_plans', '0005_dataforseo'])
     const [who] = await sql`SELECT current_user AS u, current_schema() AS s`
     expect(who).toEqual({ u: ROLE, s: ROLE })
     const tables = await owner`SELECT table_name FROM information_schema.tables WHERE table_schema = ${ROLE} ORDER BY table_name`
-    expect(tables.map((r) => r.table_name)).toEqual(['bing_connection', 'daily_page', 'daily_query', 'keyword_plan', 'page', 'property', 'site_crawl', 'site_link', 'site_page'])
+    expect(tables.map((r) => r.table_name)).toEqual([
+      'bing_connection',
+      'daily_page',
+      'daily_query',
+      'dfs_connection',
+      'dfs_geo_check',
+      'dfs_geo_question',
+      'dfs_keyword',
+      'dfs_rank',
+      'dfs_raw',
+      'dfs_research',
+      'dfs_research_keyword',
+      'dfs_schedule',
+      'dfs_serp_task',
+      'dfs_settings',
+      'dfs_spend',
+      'dfs_volume',
+      'keyword_plan',
+      'page',
+      'property',
+      'site_crawl',
+      'site_link',
+      'site_page',
+    ])
   })
 
   describeSearchConsoleStore('Postgres', async () => {
     await sql`TRUNCATE property, page, daily_page, daily_query, bing_connection, site_crawl, site_page, site_link, keyword_plan RESTART IDENTITY`
     return new PgSearchConsoleStore(sql)
+  })
+
+  describeDfsStore('Postgres', async () => {
+    await sql`TRUNCATE dfs_connection, dfs_settings, dfs_schedule, dfs_keyword, dfs_research, dfs_research_keyword, dfs_volume, dfs_raw, dfs_spend,
+      dfs_serp_task, dfs_rank, dfs_geo_question, dfs_geo_check RESTART IDENTITY CASCADE`
+    // The migration's first rows: default settings, an empty schedule.
+    await sql`INSERT INTO dfs_settings (id) VALUES (1)`
+    await sql`INSERT INTO dfs_schedule (id) VALUES (1)`
+    return new PgDfsStore(sql)
   })
 
   describePlanStore('Postgres', async () => {

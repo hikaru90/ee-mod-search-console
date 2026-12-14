@@ -4,12 +4,15 @@ import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { act, field, listingFailed, member, run, type Status } from '../../../../page-server'
 import { SEARCH_CONSOLE_PAGE } from '../../../../types'
 import type { SiteSource } from '../../../../plans/tools'
+import type { DfsStatus } from '../../../../dataforseo/tools'
+import { GEO_ENGINES } from '../../../../dataforseo/types'
 
 /**
  * /m/search-console/settings: the SEO setup, out of the numbers' way. Sign in with Google (the
  * company's sign-in app) or paste the Bing Webmaster Tools key, add properties, see each property's
  * sync and ask for one, and (admins) where a keyword plan's change goes: the Website app serving each
- * property and whether eigenEnterprise may write to its repo (search_console.site_source). Every
+ * property and whether eigenEnterprise may write to its repo (search_console.site_source), and the
+ * company's DataForSEO account with its spending limit and settings (search_console.dataforseo_*). Every
  * button is a search_console.* tool run as the signed-in member.
  */
 
@@ -30,7 +33,7 @@ async function listed<T>(wanted: boolean, attempted: string, tool: string, ask: 
 
 export const load = (async ({ locals }) => {
   const { ctx, admin } = await member(locals)
-  const status = await run<Status>(ctx, 'search_console.status', {})
+  const [status, dfs] = await Promise.all([run<Status>(ctx, 'search_console.status', {}), run<DfsStatus>(ctx, 'search_console.dataforseo_status', {})])
   const [google, bing] = await Promise.all([
     listed(admin && status.you?.connected === true, 'Listing the Search Console properties of your Google account', 'search_console.sites', () =>
       run<Sites>(ctx, 'search_console.sites', {}),
@@ -49,7 +52,7 @@ export const load = (async ({ locals }) => {
       )),
     })),
   )
-  return { admin, status, sites: google.value, sitesError: google.error, bingSites: bing.value, bingSitesError: bing.error, sources: admin ? sources : [] }
+  return { admin, status, dfs, sites: google.value, sitesError: google.error, bingSites: bing.value, bingSitesError: bing.error, sources: admin ? sources : [] }
 }) satisfies PageServerLoad
 
 export const actions = {
@@ -97,5 +100,38 @@ export const actions = {
     const { ctx } = await member(locals)
     const out = await act('bingDisconnect', 'Disconnecting Bing Webmaster Tools', 'search_console.bing_disconnect', {}, ctx)
     return out.ok ? { action: 'bingDisconnect' as const, ok: true as const } : out.failure
+  },
+  /** search_console.dataforseo_connect: the API login and password (checked with DataForSEO first; redacted in any error report). */
+  dfsConnect: async ({ locals, request }) => {
+    const { ctx } = await member(locals)
+    const form = await request.formData()
+    const out = await act<{ balanceUsd: number | null }>('dfsConnect', 'Connecting DataForSEO', 'search_console.dataforseo_connect', { login: field(form, 'login'), password: field(form, 'password') }, ctx)
+    return out.ok ? { action: 'dfsConnect' as const, ok: true as const, balanceUsd: out.value.balanceUsd } : out.failure
+  },
+  /** search_console.dataforseo_disconnect: the sealed login goes; everything stored stays. */
+  dfsDisconnect: async ({ locals }) => {
+    const { ctx } = await member(locals)
+    const out = await act('dfsDisconnect', 'Disconnecting DataForSEO', 'search_console.dataforseo_disconnect', {}, ctx)
+    return out.ok ? { action: 'dfsDisconnect' as const, ok: true as const } : out.failure
+  },
+  /** search_console.dataforseo_settings_set: the whole form (an empty field clears it). */
+  dfsSettings: async ({ locals, request }) => {
+    const { ctx } = await member(locals)
+    const form = await request.formData()
+    const text = (name: string): string | null => field(form, name).trim() || null
+    const limit = text('monthlyLimitUsd')
+    const location = text('locationCode')
+    const input = {
+      monthlyLimitUsd: limit === null ? null : Number(limit.replace(',', '.')),
+      targetDomain: text('targetDomain'),
+      locationCode: location === null ? null : Number(location),
+      languageCode: text('languageCode'),
+      trackRanks: form.get('trackRanks') === 'on',
+      rankDepth: Number(field(form, 'rankDepth') || '10'),
+      geoEngines: form.getAll('geoEngines').filter((v): v is (typeof GEO_ENGINES)[number] => (GEO_ENGINES as readonly unknown[]).includes(v)),
+      llmResponsesModel: text('llmResponsesModel'),
+    }
+    const out = await act('dfsSettings', 'Saving the DataForSEO settings', 'search_console.dataforseo_settings_set', input, ctx)
+    return out.ok ? { action: 'dfsSettings' as const, ok: true as const } : out.failure
   },
 } satisfies Actions

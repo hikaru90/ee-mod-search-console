@@ -6,6 +6,7 @@
   import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, Popover, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
   import MetricsTable from '../../../components/metrics-table.svelte'
   import RangePicker from '../../../components/range-picker.svelte'
+  import SeoTabs from '../../../components/seo-tabs.svelte'
   import { joinEngines } from '../../../joined'
   import { searchConsoleMessages } from '../../../messages'
   import { siteMessages } from '../../../site/messages'
@@ -105,6 +106,8 @@
       </Button>
     {/snippet}
   </PageHeader>
+
+  <SeoTabs current="performance" />
 
   <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
     <nav class="flex w-fit gap-0.5 rounded-full bg-muted p-1" aria-label={m.search_console_engine_switch()} data-testid="seo-engine-switch">

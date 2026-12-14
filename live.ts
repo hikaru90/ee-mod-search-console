@@ -21,6 +21,11 @@ import { PgSearchConsoleStore } from './db-store'
 import { PgSiteStore } from './site/db-store'
 import { PgPlanStore } from './plans/db-store'
 import { SITE_EDIT_TASK } from './keyword-plan/site-edit'
+import { createDataForSeoClient, type Credentials } from './dataforseo/api'
+import { PgDfsStore } from './dataforseo/db-store'
+import { createDfsGateway } from './dataforseo/gateway'
+import type { DfsDeps } from './dataforseo/tools'
+import { DFS_CREDENTIALS_SECRET } from './dataforseo/types'
 import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } from './types'
 
 /**
@@ -37,7 +42,9 @@ import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } f
  *  - callTool: the website.* tools through the kernel registry, as the person a plan is for
  *    (`ctx.registry.execute`: their permission, their approval, their name on the commit);
  *  - personCall: a member as a registry caller with their real roles (`ctx.people.members()`), for the tick;
- *  - API clients read with the grant's access token (refreshed by the host) or the opened Bing key.
+ *  - API clients read with the grant's access token (refreshed by the host) or the opened Bing key;
+ *  - DataForSEO (dataforseo/): its tables on the same connection, its login + password sealed by the
+ *    host like the Bing key, every request through the spending guard (dataforseo/gateway.ts).
  */
 
 type Bound = { ctx: OfficialModuleContext; db: () => ReturnType<OfficialModuleContext['data']['db']>; oauth: ModuleOAuthClient; secrets: ModuleSecrets; decisions: ModuleDecisions }
@@ -116,5 +123,32 @@ function keywordPlanEngines(ctx: OfficialModuleContext, decisions: ModuleDecisio
       const response = await ctx.llm.chat({ userId, messages: writeMessages(input), temperature: 0.3, task: KEYWORD_PLAN_TASK, responseFormat: 'json_object' } as Parameters<OfficialModuleContext['llm']['chat']>[0])
       return parseWritten(response, input)
     },
+  }
+}
+
+/** DataForSEO's live endpoints answer within seconds; the AI ones can take a minute or more. */
+const dfsFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(180_000) })
+
+/** DataForSEO's wiring (dataforseo/tools.ts DfsDeps): its store, the stored login opened per request, the gateway. */
+export async function dataForSeoDeps(): Promise<DfsDeps> {
+  const { db, secrets } = wired()
+  const sql = db()
+  const dfs = new PgDfsStore(sql)
+  const sealer = () => secrets.sealer(SEARCH_CONSOLE_MODULE_ID)
+  const stored = async (): Promise<Credentials> => {
+    const c = await dfs.connection()
+    if (!c) throw new Error('DataForSEO is not connected (search_console.dataforseo_connect)')
+    const opened = JSON.parse((await sealer()).open(DFS_CREDENTIALS_SECRET, c.credentialsSealed)) as Partial<Credentials>
+    if (typeof opened.login !== 'string' || typeof opened.password !== 'string') throw new Error('The stored DataForSEO login is unreadable: connect DataForSEO again (search_console.dataforseo_connect)')
+    return { login: opened.login, password: opened.password }
+  }
+  const now = () => new Date()
+  return {
+    now,
+    dfs,
+    gateway: createDfsGateway({ client: createDataForSeoClient(stored, dfsFetch), store: dfs, now }),
+    clientWith: (c) => createDataForSeoClient(() => c, dfsFetch),
+    sealCredentials: async (c) => (await sealer()).seal(DFS_CREDENTIALS_SECRET, JSON.stringify({ login: c.login, password: c.password })),
+    search: new PgSearchConsoleStore(sql),
   }
 }

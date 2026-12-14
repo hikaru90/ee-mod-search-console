@@ -5,6 +5,8 @@
   import { Button, docTitle, enhance, ErrorNotice, page, PageFrame, PageHeader, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
   import { searchConsoleMessages } from '../../../../messages'
   import { planMessages } from '../../../../plans/messages'
+  import { DFS_LANGUAGES, DFS_LOCATIONS, dfsMessages } from '../../../../dataforseo/messages'
+  import { GEO_ENGINES, RANK_DEPTHS } from '../../../../dataforseo/types'
   import type { Property } from '../../../../page-server'
   import type { actions, load } from './+page.server'
 
@@ -17,6 +19,25 @@
 
   const m = messageFns(searchConsoleMessages, uiLocale)
   const pm = messageFns(planMessages, uiLocale)
+  const dm = messageFns(dfsMessages, uiLocale)
+  const regionName = (region: string) => new Intl.DisplayNames([uiLocale()], { type: 'region' }).of(region) ?? region
+  const languageName = (code: string) => new Intl.DisplayNames([uiLocale()], { type: 'language' }).of(code) ?? code
+  const GEO_LABEL: Record<string, () => string> = {
+    chat_gpt_scraper: () => dm.dfs_geo_engine_chat_gpt_scraper(),
+    google_ai_overview: () => dm.dfs_geo_engine_google_ai_overview(),
+    chat_gpt_responses: () => dm.dfs_geo_engine_chat_gpt_responses(),
+  }
+  /** The site's domain as a hint for DataForSEO's target domain (sc-domain:example.com or https://www.example.com/). */
+  const domainHint = $derived.by(() => {
+    const first = data.status.properties[0]?.siteUrl
+    if (!first) return 'example.com'
+    if (first.startsWith('sc-domain:')) return first.slice('sc-domain:'.length)
+    try {
+      return new URL(first).hostname.replace(/^www\./, '')
+    } catch {
+      return 'example.com'
+    }
+  })
 
   const when = (iso: string) => new Date(iso).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })
   const SYNC_WORDS = {
@@ -31,6 +52,9 @@
     disconnect: () => m.search_console_attempted_disconnect(),
     bingConnect: () => m.search_console_attempted_bing_connect(),
     bingDisconnect: () => m.search_console_attempted_bing_disconnect(),
+    dfsConnect: () => dm.dfs_attempted_connect(),
+    dfsDisconnect: () => dm.dfs_attempted_disconnect(),
+    dfsSettings: () => dm.dfs_attempted_settings(),
   } as const
 
   const googleProps = $derived(data.status.properties.filter((p) => p.engine === 'google'))
@@ -195,6 +219,142 @@
         </form>
       {/if}
       {@render followed(bingProps, 'seo-bing-properties')}
+    </section>
+
+    <section class="space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-dataforseo">
+      <div class="space-y-1">
+        <h2 class="text-base font-medium">{dm.dfs_settings_title()}</h2>
+        <p class="text-xs text-muted-foreground">{dm.dfs_settings_help()}</p>
+      </div>
+      {#if !data.admin}
+        {#if !data.dfs.connected}<p class="text-sm text-muted-foreground">{dm.dfs_admin_only()}</p>{/if}
+      {:else if data.dfs.connected}
+        {@const d = data.dfs}
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-sm">
+            {dm.dfs_connected_as({ login: d.login ?? '', when: d.connectedAt ? when(d.connectedAt) : '' })}
+            {#if form && 'ok' in form && form.action === 'dfsConnect' && form.balanceUsd !== null}
+              <span class="block text-xs text-muted-foreground">{dm.dfs_balance({ balance: form.balanceUsd.toFixed(2) })}</span>
+            {/if}
+          </span>
+          <form method="post" action="?/dfsDisconnect" use:enhance>
+            <Button type="submit" size="sm" variant="outline" data-testid="seo-dfs-disconnect">{m.search_console_disconnect()}</Button>
+          </form>
+        </div>
+        <form method="post" action="?/dfsSettings" use:enhance class="space-y-4 border-t border-border pt-4" data-testid="seo-dfs-settings">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="space-y-1 text-sm">
+              <span class="font-medium">{dm.dfs_limit_label()}</span>
+              <input
+                type="number"
+                name="monthlyLimitUsd"
+                min="1"
+                step="1"
+                value={d.settings.monthlyLimitUsd ?? ''}
+                placeholder="20"
+                class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+                data-testid="seo-dfs-limit" />
+              <span class="block text-xs text-muted-foreground">{dm.dfs_limit_help()} {dm.dfs_spent({ spent: d.monthToDateUsd.toFixed(2) })}</span>
+            </label>
+            <label class="space-y-1 text-sm">
+              <span class="font-medium">{dm.dfs_domain_label()}</span>
+              <input
+                type="text"
+                name="targetDomain"
+                value={d.settings.targetDomain ?? ''}
+                placeholder={domainHint}
+                autocomplete="off"
+                class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+                data-testid="seo-dfs-domain" />
+              <span class="block text-xs text-muted-foreground">{dm.dfs_domain_help()}</span>
+            </label>
+            <label class="space-y-1 text-sm">
+              <span class="font-medium">{dm.dfs_location_label()}</span>
+              <select name="locationCode" class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm" data-testid="seo-dfs-location">
+                <option value="" selected={d.settings.locationCode === null}>{dm.dfs_choose()}</option>
+                {#each DFS_LOCATIONS as l (l.code)}
+                  <option value={l.code} selected={d.settings.locationCode === l.code}>{regionName(l.region)}</option>
+                {/each}
+                {#if d.settings.locationCode !== null && !DFS_LOCATIONS.some((l) => l.code === d.settings.locationCode)}
+                  <option value={d.settings.locationCode} selected>{d.settings.locationCode}</option>
+                {/if}
+              </select>
+            </label>
+            <label class="space-y-1 text-sm">
+              <span class="font-medium">{dm.dfs_language_label()}</span>
+              <select name="languageCode" class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm" data-testid="seo-dfs-language">
+                <option value="" selected={d.settings.languageCode === null}>{dm.dfs_choose()}</option>
+                {#each DFS_LANGUAGES as code (code)}
+                  <option value={code} selected={d.settings.languageCode === code}>{languageName(code)}</option>
+                {/each}
+                {#if d.settings.languageCode !== null && !DFS_LANGUAGES.includes(d.settings.languageCode)}
+                  <option value={d.settings.languageCode} selected>{d.settings.languageCode}</option>
+                {/if}
+              </select>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+            <label class="flex items-center gap-2">
+              <input type="checkbox" name="trackRanks" checked={d.settings.trackRanks} class="size-3.5" data-testid="seo-dfs-track-ranks" />
+              {dm.dfs_track_ranks_label()}
+            </label>
+            <label class="flex items-center gap-2">
+              <span class="text-muted-foreground">{dm.dfs_depth_label()}</span>
+              <select name="rankDepth" class="h-8 rounded-md border border-border bg-background px-2 text-sm">
+                {#each RANK_DEPTHS as n (n)}<option value={n} selected={d.settings.rankDepth === n}>{n}</option>{/each}
+              </select>
+            </label>
+          </div>
+          <fieldset class="space-y-2 text-sm">
+            <legend class="font-medium">{dm.dfs_geo_engines_label()}</legend>
+            <div class="flex flex-wrap gap-x-6 gap-y-2">
+              {#each GEO_ENGINES as e (e)}
+                <label class="flex items-center gap-2">
+                  <input type="checkbox" name="geoEngines" value={e} checked={d.settings.geoEngines.includes(e)} class="size-3.5" />
+                  {GEO_LABEL[e]?.() ?? e}
+                </label>
+              {/each}
+            </div>
+            <label class="flex flex-wrap items-center gap-2">
+              <span class="text-muted-foreground">{dm.dfs_llm_model_label()}</span>
+              <input
+                type="text"
+                name="llmResponsesModel"
+                value={d.settings.llmResponsesModel ?? ''}
+                placeholder="gpt-4.1-mini"
+                autocomplete="off"
+                class="h-8 w-44 rounded-md border border-border bg-background px-2 text-sm" />
+            </label>
+          </fieldset>
+          <div class="flex items-center gap-3">
+            <Button type="submit" size="sm" data-testid="seo-dfs-save">{dm.dfs_save()}</Button>
+            {#if form && 'ok' in form && form.action === 'dfsSettings'}<span class="text-xs text-muted-foreground" role="status">{dm.dfs_saved()}</span>{/if}
+          </div>
+        </form>
+      {:else}
+        <p class="text-sm text-muted-foreground">{dm.dfs_login_help()}</p>
+        <form method="post" action="?/dfsConnect" use:enhance class="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            name="login"
+            required
+            autocomplete="off"
+            aria-label={dm.dfs_login_label()}
+            placeholder={dm.dfs_login_label()}
+            class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+            data-testid="seo-dfs-login" />
+          <input
+            type="password"
+            name="password"
+            required
+            autocomplete="off"
+            aria-label={dm.dfs_password_label()}
+            placeholder={dm.dfs_password_label()}
+            class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+            data-testid="seo-dfs-password" />
+          <Button type="submit" data-testid="seo-dfs-connect">{dm.dfs_connect()}</Button>
+        </form>
+      {/if}
     </section>
 
     {#if data.admin && data.sources.length > 0}

@@ -1,0 +1,917 @@
+{
+  "version": "0.1.20251208",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "0.5640 sec.",
+  "cost": 0.103,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "12111819-1535-0634-0000-c3eb73d37a8b",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.4705 sec.",
+      "cost": 0.103,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "llm_mentions",
+        "search",
+        "live"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "search",
+        "language_name": "English",
+        "location_code": 2840,
+        "target": [
+          {
+            "domain": "wikipedia.com",
+            "search_filter": "exclude"
+          },
+          {
+            "keyword": "bmw",
+            "search_scope": [
+              "any"
+            ]
+          }
+        ],
+        "platform": "google",
+        "filters": [
+          [
+            "ai_search_volume",
+            ">",
+            1000
+          ]
+        ],
+        "order_by": [
+          "ai_search_volume,desc"
+        ],
+        "offset": 0,
+        "limit": 3
+      },
+      "result": [
+        {
+          "total_count": 5978,
+          "current_offset": 0,
+          "search_after_token": "eyJDdXJyZW50T2Zmc2V0IjozLCJSYXdSZXF1ZXN0Ijp7InRhcmdldCI6W3sidHlwZSI6ImRvbWFpbiIsImRvbWFpbiI6Indpa2lwZWRpYS5jb20iLCJzZWFyY2hfc2NvcGUiOlsiYW55Il0sInNlYXJjaF90eXBlIjoiZXhjbHVkZSIsImluY2x1ZGVfc3ViZG9tYWlucyI6ZmFsc2V9LHsidHlwZSI6ImtleXdvcmQiLCJrZXl3b3JkIjoiYm13Iiwic2VhcmNoX3Njb3BlIjpbImFueSJdLCJzZWFyY2hfdHlwZSI6ImluY2x1ZGUiLCJlbnRyeV90eXBlIjoid29yZF9tYXRjaCJ9XSwicGxhdGZvcm0iOiJnb29nbGUiLCJsYW5ndWFnZSI6ImVuIiwibG9jYXRpb24iOjI4NDAsImxpbWl0IjozLCJvZmZzZXQiOjAsIm9yZGVyX2J5Ijp7Im9yZGVyX2ZpZWxkIjoiYWlfc2VhcmNoX3ZvbHVtZSIsIm9yZGVyX3R5cGUiOiJkZXNjIn0sInF1ZXJ5Ijp7ImZpZWxkIjoiYWlfc2VhcmNoX3ZvbHVtZSIsInR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSwic2VhcmNoX2FmdGVyX3Rva2VuIjpudWxsLCJhaWQiOjE1MzV9LCJTZWFyY2hBZnRlckRhdGEiOnsiVmVyc2lvbiI6MSwiU2VhcmNoQWZ0ZXJWYWx1ZXMiOnsiYWlfc2VhcmNoX3ZvbHVtZSI6MzY4MDAwLCJoYXNoIjo3MTgwMDE2ODYwMTg5MTMwNTQwfSwiVG9rZW5SZWFsT2Zmc2V0IjowfX0=",
+          "items_count": 3,
+          "items": [
+            {
+              "platform": "google",
+              "model_name": "google_ai_overview",
+              "location_code": 2840,
+              "language_code": "en",
+              "question": "bayerische motoren werke",
+              "answer": "![German Bayerische Motoren Werke Ag Bmw Editorial Stock Photo ...](https://api.dataforseo.com/llm_m/cdn/i/1296425482457064656:0)nBayerische Motoren Werke, or \"Bavarian Motor Works,\" is `the full German name for the multinational car and motorcycle company known as BMW` . Headquartered in Munich, Germany, the company was founded in 1916 and is a leading producer of luxury vehicles, owning the brands Mini and Rolls-Royce in addition to BMW itself.nn- **Name and location:** The name translates to \"Bavarian Motor Works\" because Bavaria is a state in southern Germany. The company is headquartered in Munich, Germany.n- **Brands:** The [BMW Group](https://www.bmwgroup.com/en/company/brands-products.html) includes the BMW, Mini, Rolls-Royce, and BMW Motorrad brands.n- **Company history:** It was founded on March 7, 1916. Originally, its focus was on aircraft engines, but it expanded into manufacturing cars and motorcycles over time.n- **Products:** The company is best known as a manufacturer of luxury vehicles and motorcycles. It also provides premium financial and mobility services.n- **Global presence:** While German in origin, the BMW Group operates production facilities in numerous countries around the world and has a global sales network.",
+              "sources": [
+                {
+                  "snippet": "Bayerische Motoren Werke AG, commonly known as BMW, is a prominent German multinational company in the automotive industry, headqu...",
+                  "source_name": "EBSCO",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 1,
+                  "title": "Bayerische Motoren Werke AG (BMW) | Research Starters - EBSCO",
+                  "domain": "www.ebsco.com",
+                  "url": "https://www.ebsco.com/research-starters/history/bayerische-motoren-werke-ag-bmw#:~:text=Bayerische%20Motoren%20Werke%20AG%2C%20commonly%20known%20as,also%20produces%20the%20Rolls-Royce%20and%20Mini%20brands.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "The full name, Bayerische Motoren Werke – or Bavarian Motor Works – is a bit of a mouthful after all (➜ Read more: The BMW name an...",
+                  "source_name": "BMW.com",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 2,
+                  "title": "The “real” BMW pronunciation",
+                  "domain": "www.bmw.com",
+                  "url": "https://www.bmw.com/en/automotive-life/bmw-pronunciation.html#:~:text=The%20full%20name%2C%20Bayerische%20Motoren%20Werke%20%E2%80%93,happen%20to%20be%20the%20same%20in%20English.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Exciting brands in every segment. The BMW Group is the world's leading provider of premium cars and motorcycles and the home of th...",
+                  "source_name": "BMW Group",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 3,
+                  "title": "Brands & Business Segments of BMW Group",
+                  "domain": "www.bmwgroup.com",
+                  "url": "https://www.bmwgroup.com/en/company/brands-products.html",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Welcome. With its four brands BMW, MINI, Rolls-Royce and BMW Motorrad, the BMW Group is the world's leading premium manufacturer o...",
+                  "source_name": "www.bmwgroup-werke.com",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 4,
+                  "title": "BMW Group Plants",
+                  "domain": "www.bmwgroup-werke.com",
+                  "url": "https://www.bmwgroup-werke.com/en.html",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "BMW can trace its roots back to Karl Rapp and Gustav Otto. In 1916, the Flugmaschinenfabrik Gustav Otto company had merged into Ba...",
+                  "source_name": "BMW Group",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 5,
+                  "title": "BMW Group History",
+                  "domain": "www.bmwgroup.com",
+                  "url": "https://www.bmwgroup.com/en/company/history.html",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "The first BMW motorcycle, the R 32, came onto the market in 1923, followed in 1933 by the BMW 303, the company's first completely ...",
+                  "source_name": "BMW.com",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 6,
+                  "title": "How the BMW name was created",
+                  "domain": "www.bmw.com",
+                  "url": "https://www.bmw.com/en/automotive-life/BMW-name-meaning-and-history.html#:~:text=The%20first%20BMW%20motorcycle%2C%20the%20R%2032%2C,the%20end%20of%20the%20Second%20World%20War.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "The fascination of the BMW Group lies not just in our products and technologies but in our history too, which has been written by ...",
+                  "source_name": "BMW Group",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 7,
+                  "title": "The Company BMW Group",
+                  "domain": "www.bmwgroup.com",
+                  "url": "https://www.bmwgroup.com/en/company.html#:~:text=The%20fascination%20of%20the%20BMW%20Group%20lies,the%20world%20and%20a%20global%20sales%20network.",
+                  "publication_date": null
+                }
+              ],
+              "search_results": null,
+              "ai_search_volume": 1500000,
+              "monthly_searches": [
+                {
+                  "year": 2025,
+                  "month": 9,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2025,
+                  "month": 8,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2025,
+                  "month": 7,
+                  "search_volume": 1220000
+                },
+                {
+                  "year": 2025,
+                  "month": 6,
+                  "search_volume": 1220000
+                },
+                {
+                  "year": 2025,
+                  "month": 5,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2025,
+                  "month": 4,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2025,
+                  "month": 3,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2025,
+                  "month": 2,
+                  "search_volume": 1220000
+                },
+                {
+                  "year": 2025,
+                  "month": 1,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2024,
+                  "month": 12,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2024,
+                  "month": 11,
+                  "search_volume": 1500000
+                },
+                {
+                  "year": 2024,
+                  "month": 10,
+                  "search_volume": 1500000
+                }
+              ],
+              "first_response_at": "2025-11-09 02:05:50 +00:00",
+              "last_response_at": "2025-11-09 02:05:50 +00:00",
+              "brand_entities": null,
+              "fan_out_queries": null
+            },
+            {
+              "platform": "google",
+              "model_name": "google_ai_overview",
+              "location_code": 2840,
+              "language_code": "en",
+              "question": "glas",
+              "answer": "\"Glas\" can refer to several different things, including the German and Dutch word for \"glass,\" an instrument used to measure ice-sheet topography, a smart home air quality monitoring system, a professional glass cleaner, a debt administration company, a coffeehouse, a vintage car manufacturer, and a book by Jacques Derrida . The meaning depends on the context, which is not provided in the query.[[1]](https://icesat.gsfc.nasa.gov/icesat/glas.php#:~:text=GLAS%20is%20a%20facility%20instrument,Flight%20Center%20in%20Greenbelt%2C%20MD.)[[2]](https://glas.johnsoncontrols.com/#:~:text=Monitors%20air%20quality.,air%20quality%20than%20ever%20before.)[[3]](https://theragcompany.com/products/stjarnagloss-glas-glass-cleaner)[[4]](https://www.glascoffee.com/#:~:text=Glas%2C%20the%20green%20coffeehouse%2C%20is,lunch%20and%20fresh%20baked%20treats!)[[5]](https://glas.agency/us/#:~:text=SPV%20Corporate%20Services-,GLAS%20US%20is%20a%20regulated%20trust%20company%20by%20the%20state,SPV%20Corporate%20Services)[[6]](https://en.wikipedia.org/wiki/Glas_%28book%29#:~:text=Glas%20%28also%20translated%20as%20Clang,literary%20genre%20and%20of%20writing.)[[7]](https://en.wikipedia.org/wiki/Glas_%28company%29)[[8]](https://dictionary.cambridge.org/dictionary/dutch-english/glas#:~:text=noun,a%20drinking%20glass%20will%20hold)nnProducts and companiesnn- **GLAS Instrument:** A former NASA instrument on the ICESat satellite that used a laser to measure ice-sheet topography and atmospheric properties.n- **GLAS (Johnson Controls):** A smart home system that monitors indoor and outdoor air quality, including humidity, volatile organic compounds, and CO2 levels.n- **Stjarnagloss Glas:** A professional-grade, solvent-based glass cleaning spray designed to be smear and streak-free.n- **GLAS (Debt Services):** A global loan agency and debt administration services company that provides administrative solutions for complex transactions in the capital markets.n- **Glas Inc. (Vape):** A company that produces premium vape products and devices.n- **Glas Coffee House:** A coffeehouse in Wisconsin, with its name being the Gaelic word for \"green\".[[1]](https://icesat.gsfc.nasa.gov/icesat/glas.php#:~:text=GLAS%20is%20a%20facility%20instrument,Flight%20Center%20in%20Greenbelt%2C%20MD.)[[2]](https://glas.johnsoncontrols.com/#:~:text=Monitors%20air%20quality.,air%20quality%20than%20ever%20before.)[[3]](https://theragcompany.com/products/stjarnagloss-glas-glass-cleaner)[[4]](https://glas.agency/us/#:~:text=SPV%20Corporate%20Services-,GLAS%20US%20is%20a%20regulated%20trust%20company%20by%20the%20state,SPV%20Corporate%20Services)[[5]](https://glas.agency/#:~:text=GLAS%20is%20an%20independent%20agency,of%20restructured%20bonds%20and%20notes.)[[6]](https://glas.com/#:~:text=Glas%20%7C%20Experience%20The%20Difference%2C%20Premium%20Vape%20%E2%80%93%20Glas%20Inc)[[7]](https://glas.com/collections/device#:~:text=Note:%20Device%20and%20Pods%20are,IS%20NOT%20DERIVED%20FROM%20TOBACCO.&text=The%20Glas%20device%20is%20the,experience%20that%20lasts%20all%20day.&text=Warning:-,California%20Prop%2065,Warning:)[[8]](https://www.glascoffee.com/#:~:text=Glas%2C%20the%20green%20coffeehouse%2C%20is,lunch%20and%20fresh%20baked%20treats!)nnBrands and entitiesnn- **Glas (Car Manufacturer):** A German car manufacturer that was acquired by BMW, and some of its models were sold under the BMW-GLAS name.n- **GLAS Animation:** An animation festival that holds events featuring competitions, panels, and parties.[[1]](https://en.wikipedia.org/wiki/Glas_%28company%29)[[2]](https://www.glasanimation.com/#:~:text=dec%206+7,More%20options)[[3]](https://glas.agency/us/#:~:text=SPV%20Corporate%20Services-,GLAS%20US%20is%20a%20regulated%20trust%20company%20by%20the%20state,SPV%20Corporate%20Services)[[4]](https://en.wikipedia.org/wiki/Glas_%28company%29#:~:text=Glas%20%28company%29%20Hans%20Glas%20GmbH%20is%20a,a%20producer%20of%20motor%20scooters%2C%20then%20automobiles.)nnLanguage and literaturenn- **Glas (Dutch/German word):** The word for \"glass\" in Dutch and German.n- **Glas (Book):** A 1974 book by French philosopher Jacques Derrida.[[1]](https://dictionary.cambridge.org/dictionary/dutch-english/glas#:~:text=noun,a%20drinking%20glass%20will%20hold)[[2]](https://en.wikipedia.org/wiki/Glas_%28book%29#:~:text=Glas%20%28also%20translated%20as%20Clang,literary%20genre%20and%20of%20writing.)",
+              "sources": [
+                {
+                  "snippet": "Monitors air quality. GLAS provides you with the information you need to help make your home healthier. The smart thermostat monit...",
+                  "source_name": "Johnson Controls",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 1,
+                  "title": "GLAS - Johnson Controls",
+                  "domain": "glas.johnsoncontrols.com",
+                  "url": "https://glas.johnsoncontrols.com/#:~:text=Monitors%20air%20quality.,air%20quality%20than%20ever%20before.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "GLAS US is a regulated trust company by the state of New Hampshire. GLAS is a privately owned, conflict free boutique provider of ...",
+                  "source_name": "glas.agency",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 2,
+                  "title": "GLAS USA",
+                  "domain": "glas.agency",
+                  "url": "https://glas.agency/us/#:~:text=SPV%20Corporate%20Services-,GLAS%20US%20is%20a%20regulated%20trust%20company%20by%20the%20state,SPV%20Corporate%20Services",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Glas, the green coffeehouse, is a place where you can connect with family, friends and your community. A place with extraordinary ...",
+                  "source_name": "Glas Coffee House",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 3,
+                  "title": "Welcome to Glas Coffee House",
+                  "domain": "www.glascoffee.com",
+                  "url": "https://www.glascoffee.com/#:~:text=Glas%2C%20the%20green%20coffeehouse%2C%20is,lunch%20and%20fresh%20baked%20treats!",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "GLAS is a facility instrument designed to measure ice-sheet topography and associated temporal changes, cloud and atmo...",
+                  "source_name": "NASA (.gov)",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 4,
+                  "title": "ICESat: GLAS Instrument",
+                  "domain": "icesat.gsfc.nasa.gov",
+                  "url": "https://icesat.gsfc.nasa.gov/icesat/glas.php#:~:text=GLAS%20is%20a%20facility%20instrument,Flight%20Center%20in%20Greenbelt%2C%20MD.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Glas (also translated as Clang) is a 1974 book by the French philosopher Jacques Derrida. It combines a reading of Georg Wilhelm F...",
+                  "source_name": "Wikipedia",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 5,
+                  "title": "Glas (book) - Wikipedia",
+                  "domain": "en.wikipedia.org",
+                  "url": "https://en.wikipedia.org/wiki/Glas_(book)#:~:text=Glas%20(also%20translated%20as%20Clang,literary%20genre%20and%20of%20writing.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Glas is a professional-grade glass cleaning spray that is solvent-based. It is designed to be smear and streak-free, and is suitab...",
+                  "source_name": "The Rag Company",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 6,
+                  "title": "Stjarnagloss - Glas Glass Cleaner | The Rag Company",
+                  "domain": "theragcompany.com",
+                  "url": "https://theragcompany.com/products/stjarnagloss-glas-glass-cleaner",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Changes under BMW * The 04-type, the GT and the 1700 sedan were given BMW badges in the last year of their production. * The GT wa...",
+                  "source_name": "Wikipedia",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 7,
+                  "title": "Glas (company) - Wikipedia",
+                  "domain": "en.wikipedia.org",
+                  "url": "https://en.wikipedia.org/wiki/Glas_(company)",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "noun. glass [noun] a hard usually breakable transparent substance. glass [noun] a usually tall hollow object made of g...",
+                  "source_name": "Cambridge Dictionary",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 8,
+                  "title": "GLAS | translate Dutch to English - Cambridge Dictionary",
+                  "domain": "dictionary.cambridge.org",
+                  "url": "https://dictionary.cambridge.org/dictionary/dutch-english/glas#:~:text=noun,a%20drinking%20glass%20will%20hold",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "GLAS is an independent agency able to act as the Paying Agent and Fiscal Agent on Reg S and 144A bonds issued through Euroclear, C...",
+                  "source_name": "glas.agency",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 9,
+                  "title": "GLAS | Loan Agency, Debt Administration & Trustee Services",
+                  "domain": "glas.agency",
+                  "url": "https://glas.agency/#:~:text=GLAS%20is%20an%20independent%20agency,of%20restructured%20bonds%20and%20notes.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "dec 6+7. We're back! GLAS is returning this winter. For our first year back in person, we're doing things a little differently: a ...",
+                  "source_name": "GLAS Animation",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 10,
+                  "title": "GLAS Animation",
+                  "domain": "www.glasanimation.com",
+                  "url": "https://www.glasanimation.com/#:~:text=dec%206+7,More%20options",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Glas | Experience The Difference, Premium Vape – Glas Inc.",
+                  "source_name": "Glas Inc",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 11,
+                  "title": "Glas Inc: Glas | Experience The Difference, Premium Vape",
+                  "domain": "glas.com",
+                  "url": "https://glas.com/#:~:text=Glas%20%7C%20Experience%20The%20Difference%2C%20Premium%20Vape%20%E2%80%93%20Glas%20Inc",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Note: Device and Pods are sold separately. *THIS PRODUCT IS NOT DERIVED FROM TOBACCO. ... The Glas device is the pinnacle of mater...",
+                  "source_name": "Glas Inc",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 12,
+                  "title": "Devices - Glas Inc",
+                  "domain": "glas.com",
+                  "url": "https://glas.com/collections/device#:~:text=Note:%20Device%20and%20Pods%20are,IS%20NOT%20DERIVED%20FROM%20TOBACCO.&text=The%20Glas%20device%20is%20the,experience%20that%20lasts%20all%20day.&text=Warning:-,California%20Prop%2065,Warning:",
+                  "publication_date": null
+                }
+              ],
+              "search_results": null,
+              "ai_search_volume": 550000,
+              "monthly_searches": [
+                {
+                  "year": 2025,
+                  "month": 10,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 9,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 8,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 7,
+                  "search_volume": 450000
+                },
+                {
+                  "year": 2025,
+                  "month": 6,
+                  "search_volume": 450000
+                },
+                {
+                  "year": 2025,
+                  "month": 5,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 4,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 3,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 2,
+                  "search_volume": 450000
+                },
+                {
+                  "year": 2025,
+                  "month": 1,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2024,
+                  "month": 12,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2024,
+                  "month": 11,
+                  "search_volume": 550000
+                }
+              ],
+              "first_response_at": "2025-12-03 09:18:02 +00:00",
+              "last_response_at": "2025-12-03 09:18:02 +00:00",
+              "brand_entities": null,
+              "fan_out_queries": null
+            },
+            {
+              "platform": "google",
+              "model_name": "google_ai_overview",
+              "location_code": 2840,
+              "language_code": "en",
+              "question": "bladder infection treatment",
+              "answer": "![When to Visit Urgent Care for Bladder Infection in Fairfax VA](https://api.dataforseo.com/llm_m/cdn/i/7180016860189130540:0)n![BLADDER INFECTION (CYSTITIS) - Symptoms, Causes and Natural ...](https://api.dataforseo.com/llm_m/cdn/i/7180016860189130540:1)n![Urinary Tract Infection (UTI) Treatment | Sujata Birla Hospital](https://api.dataforseo.com/llm_m/cdn/i/7180016860189130540:2)n![8 Home Remedies for Urinary Tract Infections (UTIs)](https://api.dataforseo.com/llm_m/cdn/i/7180016860189130540:3)n![Natural Remedies for Urinary Tract Infections (UTIs)](https://api.dataforseo.com/llm_m/cdn/i/7180016860189130540:4)n![Updated Urinary Tract Infection Guideline | Carolina ...](https://api.dataforseo.com/llm_m/cdn/i/7180016860189130540:5)n[View all](https://www.google.com/search?q=bladder+infection+treatment&sca_esv=89464846cc206913&hl=en&gl=US&udm=2&source=univ&sa=X&ved=2ahUKEwjMzYf9g-SQAxXhRfEDHVbVCl0QnN8JKAZ6BAgaEAo) nnTreatment for Bladder Infection (Urinary Tract Infection)[[1]](https://www.webmd.com/a-to-z-guides/understanding-bladder-infections-diagnosis-and-treatment#:~:text=Bladder%20infections%20are%20the%20most%20common%20type,one%2C%20and%20they're%20usually%20easy%20to%20treat.)[[2]](https://www.healthline.com/health/bladder-infection-treatments)[[3]](https://bnf.nice.org.uk/treatment-summaries/bladder-instillations-and-urological-surgery/#:~:text=Bladder%20infection%20Chlorhexidine%20solution%20given%20as%20bladder,in%20patients%20with%20an%20indwelling%20urinary%20catheter.)nnBladder infections, also known as urinary tract infections (UTIs), are `typically treated with antibiotics`.The specific antibiotic prescribed will depend on the severity of the infection and the underlying cause.[[1]](https://my.clevelandclinic.org/health/diseases/9135-urinary-tract-infections#:~:text=Nitrofurantoin.,practice%20isn't%20very%20common.)[[2]](https://www.youtube.com/watch?v=pvQIRnsvN6w&t=10)[[3]](https://www.merckmanuals.com/home/kidney-and-urinary-tract-disorders/urinary-tract-infections-utis/bladder-infection#:~:text=For%20more%20stubborn%20infections%2C%20an,infection%20spreading%20throughout%20the%20body.)[[4]](https://www.ncbi.nlm.nih.gov/books/NBK470526/#:~:text=Nitrofurantoin%20is%20an%20antibiotic%20medication%20that%20is,treating%20and%20prophylaxis%20of%20urinary%20tract%20infections.)[[5]](https://resources.healthgrades.com/right-care/kidneys-and-the-urinary-system/bladder-infection#:~:text=Treatments%20and%20home%20remedies%20for%20a%20bladder,away%20within%20a%20few%20days%20of%20treatment.)[[6]](https://www.pharmachoice.com/symptoms-of-bladder-infections/#:~:text=Nitrofurantoin%20Nitrofurantoin%20is%20often%20prescribed%20for%20uncomplicated,death.%20It%20is%20generally%20well-tolerated%20and%20effective.)[[7]](https://www.pets-ahoy.com/articles/why-dogs-lick-their-privates#:~:text=Bladder%20infections%20are%20fairly%20common%20and%20are,are%20typically%20reserved%20for%20in%20hospital%20treatment.)nnAntibiotics:[[1]](https://my.clevelandclinic.org/health/diseases/9135-urinary-tract-infections#:~:text=Nitrofurantoin.,practice%20isn't%20very%20common.)[[2]](https://pmc.ncbi.nlm.nih.gov/articles/PMC1071654/#:~:text=The%20antimicrobial%20agents%20most%20commonly,%2C%20nitrofurantoin%2C%20and%20fosfomycin%20tromethamine.)[[3]](https://www.ncbi.nlm.nih.gov/books/NBK470526/#:~:text=Nitrofurantoin%20is%20an%20antibiotic%20medication%20that%20is,treating%20and%20prophylaxis%20of%20urinary%20tract%20infections.)[[4]](https://www.pharmachoice.com/symptoms-of-bladder-infections/#:~:text=Nitrofurantoin%20Nitrofurantoin%20is%20often%20prescribed%20for%20uncomplicated,death.%20It%20is%20generally%20well-tolerated%20and%20effective.)[[5]](https://www.niddk.nih.gov/health-information/urologic-diseases/bladder-infection-uti-in-adults/treatment#:~:text=If%20you%20have%20a%20bladder%20infection%20caused,the%20bacteria%20out%20of%20your%20urinary%20tract.)[[6]](https://www.drugs.com/tips/cephalexin-patient-tips)[[7]](https://bmcpediatr.biomedcentral.com/articles/10.1186/s12887-025-06273-5#:~:text=Additionally%2C%20cefixime%20was%20prescribed%20in%2027%25%20of,in%20Sb/Nb%20patients%20%28%20p%20%3C%200.001%29.)[[8]](https://www.sciencedirect.com/science/article/pii/S0002934305003839#:~:text=Treatment%20of%20complicated%20UTIs%20For%20other%20serious,when%20resistance%20to%20traditional%20agents%20is%20high.)nn- **Nitrofurantoin:** Commonly used for uncomplicated bladder infections.n- **Trimethoprim-sulfamethoxazole (Bactrim):** Another effective option for uncomplicated UTIs.n- **Cephalexin:** May be prescribed for more severe infections.n- **Fluoroquinolones (e.g., ciprofloxacin):** Reserved for resistant or complicated infections.nnOther Treatments:nn- **Pain relievers:** Over-the-counter pain relievers, such as ibuprofen or acetaminophen, can help alleviate discomfort.[[1]](https://pandsclinic.com/over-the-counter-uti-medicine-what-you-should-know/#:~:text=Acetaminophen%20%28Tylenol%29%20or%20ibuprofen%20%28Advil%29%20Acetaminophen%20or,relief%20until%20you%20can%20see%20a%20doctor.)[[2]](https://shafamedical.com/how-primary-care-can-help-you-recover-quickly-from-a-uti#:~:text=Pain%20Relief%20Medications:%20Over-the-counter%20pain%20relievers%2C%20such,ibuprofen%20or%20acetaminophen%2C%20can%20help%20ease%20discomfort.)[[3]](https://www.afcurgentcare.com/englewood/patient-services/uti-treatment/#:~:text=Pain%20Relief:%20Over-the-counter%20or%20prescription%20pain%20relievers,to%20ease%20discomfort%20while%20the%20infection%20clears.)n- **Hydration:** Drinking plenty of fluids helps flush out bacteria from the urinary tract.[[1]](https://www.manipalhospitals.com/jaipur/blog/bladder-infection-symptoms-causes-treatment/#:~:text=Effective%20Treatment%20for%20Bladder%20Infections%20Antibiotics:%20A,Letting%20your%20body%20rest%20supports%20faster%20healing.)n- **Cranberry juice or supplements:** Some studies suggest that cranberry may help prevent UTIs, but more research is needed.[[1]](https://www.ncbi.nlm.nih.gov/books/NBK470195/#:~:text=Some%20women%20with%20recurrent%20UTIs,of%20UTIs%20in%20certain%20women.)[[2]](https://www.vitamix.com/mx/en_us/articles/the-best-and-worst-foods-to-eat-when-sick#:~:text=Usually%2C%20bladder%20infections%20can%20be%20treated%20at,cranberry%20punch%20from%20fresh%20or%20frozen%20cranberries.)n- **Probiotics:** Probiotics may help restore the balance of good bacteria in the urinary tract.[[1]](https://docsmedicalgroup.com/docsurgentcare/bladder-infection-causes-symptoms-and-treatments-at-an-urgent-care-in-west-hartford-ct/#:~:text=Your%20urgent%20care%20provider%20in%20West%20Hartford%2C,by%20restoring%20the%20natural%20balance%20of%20bacteria.)nnDuration of Treatment:[[1]](https://nortonhealthcare.com/news/how-long-does-a-uti-last/)nnThe duration of antibiotic treatment typically lasts for 3 to 7 days.However, in some cases, longer courses may be necessary.[[1]](https://www.webmd.com/a-to-z-guides/understanding-bladder-infections-diagnosis-and-treatment#:~:text=in%20the%20urethra.-,Bladder%20Infection%20Treatment,the%20constant%20urge%20to%20pee.&text=Your%20doctor%20will%20likely%20prescribe,sulfamethoxazole%20%28Bactrim%2C%20Bactrim%20DS%29)[[2]](https://www.medicinenet.com/bladder_infection/article.htm#:~:text=Antibiotics%20can%20treat%20and%20cure%20a%20bladder,to%20prevent%20catheter%20associated%20urinary%20tract%20infections)[[3]](https://www.manipalhospitals.com/jaipur/blog/bladder-infection-symptoms-causes-treatment/#:~:text=Effective%20Treatment%20for%20Bladder%20Infections%20Antibiotics:%20A,Letting%20your%20body%20rest%20supports%20faster%20healing.)nnFollow-up Care:[[1]](https://www.advanceer.com/resources/blog/2024/may/what-happens-if-you-don-t-treat-a-uti-/#:~:text=Follow-up%20care%2C%20including%20repeat%20testing%2C%20ensures%20the,quick%20recovery%20and%20maintaining%20overall%20urinary%20health.)nnAfter completing the course of antibiotics, it is important to follow up with your healthcare provider to ensure that the infection has resolved.If symptoms persist or worsen, seek medical attention promptly.[[1]](https://www.kingwoodurgentcareclinic.com/kidney#:~:text=After%20completing%20the%20prescribed%20antibiotics%2C%20follow-up%20care,to%20prevent%20complications%20and%20ensure%20complete%20recovery.)[[2]](https://www.pellahealth.org/services/urology/urinary-tract-infections/#:~:text=If%20you've%20been%20recently%20treated%20for%20a,cleared%2C%20especially%20in%20cases%20of%20recurrent%20UTIs.)[[3]](https://www.afcurgentcare.com/livingston/blog/how-to-tell-your-uti-is-improving/#:~:text=Get%20UTI%20Treatment%20at%20AFC%20Urgent%20Care,if%20they%20worsen%2C%20consult%20a%20healthcare%20provider.)nnPrevention:[[1]](https://www.partnersinpelvichealth.com/bladder-urinary-tract-infections-uti/#:~:text=Varied%20treatment%20options%20are%20available%20and%20may,these%20recurrent%20UTIs%20before%20they%20ever%20occur.)nnTo prevent future bladder infections, consider the following measures:[[1]](https://www.manipalhospitals.com/jaipur/blog/bladder-infection-symptoms-causes-treatment/#:~:text=Effective%20Treatment%20for%20Bladder%20Infections%20Antibiotics:%20A,Letting%20your%20body%20rest%20supports%20faster%20healing.)[[2]](https://www.mayoclinic.org/diseases-conditions/cystitis/expert-answers/bladder-infection/faq-20057833)[[3]](https://mydr.com.au/womens-health/cystitis-bladder-infection/#:~:text=Preventing%20bladder%20infections%20Urinate%20frequently%20%28as%20soon,wiped%20over%20the%20entrance%20to%20the%20urethra.)[[4]](https://carle.org/conditions/gynecology-conditions/urinary-tract-infections)[[5]](https://www.everlywell.com/blog/virtual-care/how-to-relieve-uti-pain/#:~:text=How%20to%20Prevent%20UTIs%20Drink%20plenty%20of,Wearing%20cotton%20underwear%20or%20other%20breathable%20fabrics)[[6]](https://mydr.com.au/pharmacy-care/cystitis-self-care/)[[7]](https://bhalaniurologymd.com/conditions/urinary-tract-infection/#:~:text=Prevention%20Hydration%20:%20Drinking%20plenty%20of%20water,Emptying%20the%20bladder:%20Urinary%20tract%20health:%20Antibiotics)[[8]](https://www.webmd.com/urinary-incontinence-oab/frequent-urination-causes-and-treatments#:~:text=In%20people%20with%20overactive%20bladder%20syndrome%2C%20involuntary,during%20the%20night%20to%20use%20the%20bathroom.)nn- Drink plenty of fluids.n- Urinate frequently.n- Wipe from front to back after using the bathroom.n- Wear cotton underwear and loose-fitting clothing.n- Avoid using douches or vaginal sprays.n- Treat underlying conditions that may increase the risk of UTIs, such as diabetes or weakened immune system [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,",
+              "sources": [
+                {
+                  "snippet": "Nitrofurantoin. Sulfonamides (sulfa drugs), such as sulfamethoxazole/trimethoprim. Amoxicillin. Cephalosporins, such as cephalexin...",
+                  "source_name": "Cleveland Clinic",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 1,
+                  "title": "Urinary Tract Infection (UTI): Causes, Symptoms & Treatment",
+                  "domain": "my.clevelandclinic.org",
+                  "url": "https://my.clevelandclinic.org/health/diseases/9135-urinary-tract-infections#:~:text=Nitrofurantoin.,practice%20isn't%20very%20common.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Apr 5, 2024 — Bladder infections are the most common type of urinary tract infection (UTI). They're caused by bacteria and lead to pr...",
+                  "source_name": "WebMD",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 2,
+                  "title": "Bladder Infection: Symptoms, Diagnosis, and Treatment - WebMD",
+                  "domain": "www.webmd.com",
+                  "url": "https://www.webmd.com/a-to-z-guides/understanding-bladder-infections-diagnosis-and-treatment#:~:text=Bladder%20infections%20are%20the%20most%20common%20type,one%2C%20and%20they're%20usually%20easy%20to%20treat.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Apr 5, 2024 — Bladder Infection Treatment A mild bladder infection may go away on its own within a few days. If it doesn't, it's usua...",
+                  "source_name": "WebMD",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 3,
+                  "title": "Bladder Infection: Symptoms, Diagnosis, and Treatment - WebMD",
+                  "domain": "www.webmd.com",
+                  "url": "https://www.webmd.com/a-to-z-guides/understanding-bladder-infections-diagnosis-and-treatment#:~:text=in%20the%20urethra.-,Bladder%20Infection%20Treatment,the%20constant%20urge%20to%20pee.&text=Your%20doctor%20will%20likely%20prescribe,sulfamethoxazole%20(Bactrim%2C%20Bactrim%20DS)",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Feb 21, 2025 — Some women with recurrent UTIs may benefit from prophylactic antibiotic use. Additionally, several nonmedical remedies...",
+                  "source_name": "National Institutes of Health (.gov)",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 4,
+                  "title": "Uncomplicated Urinary Tract Infections - StatPearls - NCBI Bookshelf",
+                  "domain": "www.ncbi.nlm.nih.gov",
+                  "url": "https://www.ncbi.nlm.nih.gov/books/NBK470195/#:~:text=Some%20women%20with%20recurrent%20UTIs,of%20UTIs%20in%20certain%20women.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Mar 14, 2016 — and if it's uh getting better then they're doing the right things when it's not when it's progressing to them noticing...",
+                  "source_name": "YouTube ·",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 5,
+                  "title": "Mayo Clinic Minute: Treating Urinary Tract Infections",
+                  "domain": "www.youtube.com",
+                  "url": "https://www.youtube.com/watch?v=pvQIRnsvN6w&t=10",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "For more stubborn infections, an antibiotic is usually taken for 7 to 10 days. For men, cystitis usually is caused by prostatitis,",
+                  "source_name": "Merck Manuals",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 6,
+                  "title": "Bladder Infection - Kidney and Urinary Tract Disorders",
+                  "domain": "www.merckmanuals.com",
+                  "url": "https://www.merckmanuals.com/home/kidney-and-urinary-tract-disorders/urinary-tract-infections-utis/bladder-infection#:~:text=For%20more%20stubborn%20infections%2C%20an,infection%20spreading%20throughout%20the%20body.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Feb 2, 2024 — 3. Antibiotics. Antibiotics kill the bacteria causing the bladder infection. If you have a UTI, you usually need medica...",
+                  "source_name": "Healthline",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 7,
+                  "title": "9 Best Remedies for Bladder Infections - Healthline",
+                  "domain": "www.healthline.com",
+                  "url": "https://www.healthline.com/health/bladder-infection-treatments",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "The antimicrobial agents most commonly used to treat uncomplicated urinary tract infections include the combination drug trimethop...",
+                  "source_name": "National Institutes of Health (.gov)",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 8,
+                  "title": "Management of uncomplicated urinary tract infections - PMC - NIH",
+                  "domain": "pmc.ncbi.nlm.nih.gov",
+                  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1071654/#:~:text=The%20antimicrobial%20agents%20most%20commonly,%2C%20nitrofurantoin%2C%20and%20fosfomycin%20tromethamine.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Nitrofurantoin is an antibiotic medication that is used for the treatment of uncomplicated lower urinary tract infections. It is e...",
+                  "source_name": "National Institutes of Health (.gov)",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 9,
+                  "title": "Nitrofurantoin - StatPearls - NCBI Bookshelf",
+                  "domain": "www.ncbi.nlm.nih.gov",
+                  "url": "https://www.ncbi.nlm.nih.gov/books/NBK470526/#:~:text=Nitrofurantoin%20is%20an%20antibiotic%20medication%20that%20is,treating%20and%20prophylaxis%20of%20urinary%20tract%20infections.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Antibiotics can treat and cure a bladder infection. The selection and duration of treatment depends on several factors, including:",
+                  "source_name": "MedicineNet",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 10,
+                  "title": "Bladder Infection Symptoms, Treatment, Medicine & Causes",
+                  "domain": "www.medicinenet.com",
+                  "url": "https://www.medicinenet.com/bladder_infection/article.htm#:~:text=Antibiotics%20can%20treat%20and%20cure%20a%20bladder,to%20prevent%20catheter%20associated%20urinary%20tract%20infections",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Feb 28, 2022 — Treatments and home remedies for a bladder infection If bacteria are the cause of your bladder infection, your doctor ...",
+                  "source_name": "Healthgrades",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 11,
+                  "title": "Bladder Infections: Symptoms, Causes, and Treatments",
+                  "domain": "resources.healthgrades.com",
+                  "url": "https://resources.healthgrades.com/right-care/kidneys-and-the-urinary-system/bladder-infection#:~:text=Treatments%20and%20home%20remedies%20for%20a%20bladder,away%20within%20a%20few%20days%20of%20treatment.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Aug 22, 2024 — Nitrofurantoin Nitrofurantoin is often prescribed for uncomplicated bladder infections. It works by interfering with t...",
+                  "source_name": "PharmaChoice",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 12,
+                  "title": "6 Symptoms of Bladder Infections & Treatment Tips",
+                  "domain": "www.pharmachoice.com",
+                  "url": "https://www.pharmachoice.com/symptoms-of-bladder-infections/#:~:text=Nitrofurantoin%20Nitrofurantoin%20is%20often%20prescribed%20for%20uncomplicated,death.%20It%20is%20generally%20well-tolerated%20and%20effective.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Jul 11, 2025 — Effective Treatment for Bladder Infections Antibiotics: A short 3 to 7-day course is often enough for uncomplicated ca...",
+                  "source_name": "Manipal Hospitals",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 13,
+                  "title": "How to Know If You Have a Bladder Infection: Symptoms & Diagnosis",
+                  "domain": "www.manipalhospitals.com",
+                  "url": "https://www.manipalhospitals.com/jaipur/blog/bladder-infection-symptoms-causes-treatment/#:~:text=Effective%20Treatment%20for%20Bladder%20Infections%20Antibiotics:%20A,Letting%20your%20body%20rest%20supports%20faster%20healing.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Bladder infection Chlorhexidine solution given as bladder irrigation is licensed for the management of common infections of the bl...",
+                  "source_name": "BNF",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 14,
+                  "title": "Bladder instillations and urological surgery | Treatment summaries | BNF | NICE",
+                  "domain": "bnf.nice.org.uk",
+                  "url": "https://bnf.nice.org.uk/treatment-summaries/bladder-instillations-and-urological-surgery/#:~:text=Bladder%20infection%20Chlorhexidine%20solution%20given%20as%20bladder,in%20patients%20with%20an%20indwelling%20urinary%20catheter.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Usually, bladder infections can be treated at home, but you should still see a doctor to make sure the infection doesn't spread to...",
+                  "source_name": "Vitamix",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 15,
+                  "title": "The Best and Worst Foods to Eat When Sick",
+                  "domain": "www.vitamix.com",
+                  "url": "https://www.vitamix.com/mx/en_us/articles/the-best-and-worst-foods-to-eat-when-sick#:~:text=Usually%2C%20bladder%20infections%20can%20be%20treated%20at,cranberry%20punch%20from%20fresh%20or%20frozen%20cranberries.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Bladder infections are fairly common and are caused by bacteria that usually respond to treatment with antibiotics. Multiple oral ...",
+                  "source_name": "Pets Ahoy",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 16,
+                  "title": "Pets Ahoy Animal Hospital",
+                  "domain": "www.pets-ahoy.com",
+                  "url": "https://www.pets-ahoy.com/articles/why-dogs-lick-their-privates#:~:text=Bladder%20infections%20are%20fairly%20common%20and%20are,are%20typically%20reserved%20for%20in%20hospital%20treatment.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "If you have a bladder infection caused by bacteria, your health care professional will likely prescribe antibiotics link. You can ...",
+                  "source_name": "National Institutes of Health (.gov)",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 17,
+                  "title": "Treatment for Bladder Infection in Adults - NIDDK",
+                  "domain": "www.niddk.nih.gov",
+                  "url": "https://www.niddk.nih.gov/health-information/urologic-diseases/bladder-infection-uti-in-adults/treatment#:~:text=If%20you%20have%20a%20bladder%20infection%20caused,the%20bacteria%20out%20of%20your%20urinary%20tract.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Aug 8, 2025 — The usual dosage of cephalexin is 250mg every 6 hours but a dose of 500mg every 12 hours may also be administered. Larg...",
+                  "source_name": "Drugs.com",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 18,
+                  "title": "Cephalexin Patient Tips: 7 things you should know - Drugs.com",
+                  "domain": "www.drugs.com",
+                  "url": "https://www.drugs.com/tips/cephalexin-patient-tips",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "6 days ago — Additionally, cefixime was prescribed in 27% of infections. Cephalexin was used significantly more in Sb/Nb patients ( p...",
+                  "source_name": "BMC Pediatrics",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 19,
+                  "title": "Children with recurrent urinary tract infections: who are they and why do we need better prevention options? - BMC Pediatrics",
+                  "domain": "bmcpediatr.biomedcentral.com",
+                  "url": "https://bmcpediatr.biomedcentral.com/articles/10.1186/s12887-025-06273-5#:~:text=Additionally%2C%20cefixime%20was%20prescribed%20in%2027%25%20of,in%20Sb/Nb%20patients%20(%20p%20%3C%200.001).",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Treatment of complicated UTIs For other serious UTIs, including acute complicated UTIs that require hospitalization, fluoroquinolo...",
+                  "source_name": "ScienceDirect.com",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 20,
+                  "title": "Appropriate antibiotic treatment of genitourinary infections in hospitalized patients",
+                  "domain": "www.sciencedirect.com",
+                  "url": "https://www.sciencedirect.com/science/article/pii/S0002934305003839#:~:text=Treatment%20of%20complicated%20UTIs%20For%20other%20serious,when%20resistance%20to%20traditional%20agents%20is%20high.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Your urgent care provider in West Hartford, CT, may also recommend probiotics to remedy bladder infections. Probiotics are benefic...",
+                  "source_name": "Docs Medical Group",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 21,
+                  "title": "Bladder Infection: Causes, Symptoms, and Treatments at an Urgent Care in West Hartford, CT",
+                  "domain": "docsmedicalgroup.com",
+                  "url": "https://docsmedicalgroup.com/docsurgentcare/bladder-infection-causes-symptoms-and-treatments-at-an-urgent-care-in-west-hartford-ct/#:~:text=Your%20urgent%20care%20provider%20in%20West%20Hartford%2C,by%20restoring%20the%20natural%20balance%20of%20bacteria.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Mar 21, 2023 — Acetaminophen (Tylenol) or ibuprofen (Advil) Acetaminophen or ibuprofen are general pain relievers that can help relie...",
+                  "source_name": "Physicians & Surgeons",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 22,
+                  "title": "Over-the-Counter UTI Medicine: What You Should Know",
+                  "domain": "pandsclinic.com",
+                  "url": "https://pandsclinic.com/over-the-counter-uti-medicine-what-you-should-know/#:~:text=Acetaminophen%20(Tylenol)%20or%20ibuprofen%20(Advil)%20Acetaminophen%20or,relief%20until%20you%20can%20see%20a%20doctor.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Pain Relief Medications: Over-the-counter pain relievers, such as ibuprofen or acetaminophen, can help ease discomfort.",
+                  "source_name": "Shafa Medical Clinic",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 23,
+                  "title": "Quick UTI Recovery with Primary Care",
+                  "domain": "shafamedical.com",
+                  "url": "https://shafamedical.com/how-primary-care-can-help-you-recover-quickly-from-a-uti#:~:text=Pain%20Relief%20Medications:%20Over-the-counter%20pain%20relievers%2C%20such,ibuprofen%20or%20acetaminophen%2C%20can%20help%20ease%20discomfort.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Pain Relief: Over-the-counter or prescription pain relievers may be recommended to ease discomfort while the infection clears.",
+                  "source_name": "American Family Care",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 24,
+                  "title": "Englewood, CO UTI Treatment Near Me | Open Now | Walk-In Clinic",
+                  "domain": "www.afcurgentcare.com",
+                  "url": "https://www.afcurgentcare.com/englewood/patient-services/uti-treatment/#:~:text=Pain%20Relief:%20Over-the-counter%20or%20prescription%20pain%20relievers,to%20ease%20discomfort%20while%20the%20infection%20clears.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Aug 31, 2022 — Complicated UTI: seven to 14 days of antibiotics; a complicated UTI is an infection that has spread beyond the bladder...",
+                  "source_name": "Norton Healthcare",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 25,
+                  "title": "How long does a UTI last? | Louisville, Ky.Norton Healthcare",
+                  "domain": "nortonhealthcare.com",
+                  "url": "https://nortonhealthcare.com/news/how-long-does-a-uti-last/",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "After completing the prescribed antibiotics, follow-up care may be recommended to ensure that the infection has been fully resolve...",
+                  "source_name": "Kingwood Urgent Care",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 26,
+                  "title": "Kidney & Bladder Infection (UTI) Treatment in Kingwood, TX",
+                  "domain": "www.kingwoodurgentcareclinic.com",
+                  "url": "https://www.kingwoodurgentcareclinic.com/kidney#:~:text=After%20completing%20the%20prescribed%20antibiotics%2C%20follow-up%20care,to%20prevent%20complications%20and%20ensure%20complete%20recovery.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "May 31, 2024 — Follow-up care, including repeat testing, ensures the infection is fully resolved. For those in Dallas, TX, seeking pr...",
+                  "source_name": "Advance ER",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 27,
+                  "title": "What Happens if You Don’t Treat a UTI?",
+                  "domain": "www.advanceer.com",
+                  "url": "https://www.advanceer.com/resources/blog/2024/may/what-happens-if-you-don-t-treat-a-uti-/#:~:text=Follow-up%20care%2C%20including%20repeat%20testing%2C%20ensures%20the,quick%20recovery%20and%20maintaining%20overall%20urinary%20health.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "If you've been recently treated for a UTI, following up with your doctor as recommended is also important, even after completing t...",
+                  "source_name": "Pella Regional Health Center",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 28,
+                  "title": "Urinary tract infections",
+                  "domain": "www.pellahealth.org",
+                  "url": "https://www.pellahealth.org/services/urology/urinary-tract-infections/#:~:text=If%20you've%20been%20recently%20treated%20for%20a,cleared%2C%20especially%20in%20cases%20of%20recurrent%20UTIs.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Get UTI Treatment at AFC Urgent Care Livingston in Livingston, NJ While most UTIs improve with treatment, it's important to stay a...",
+                  "source_name": "American Family Care",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 29,
+                  "title": "How To Tell Your UTI Is Improving",
+                  "domain": "www.afcurgentcare.com",
+                  "url": "https://www.afcurgentcare.com/livingston/blog/how-to-tell-your-uti-is-improving/#:~:text=Get%20UTI%20Treatment%20at%20AFC%20Urgent%20Care,if%20they%20worsen%2C%20consult%20a%20healthcare%20provider.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Expert opinions vary on whether certain lifestyle changes reduce the risk of bladder infection. It may be helpful to: Drink plenty...",
+                  "source_name": "Mayo Clinic",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 30,
+                  "title": "Chronic bladder infection: Is there a cure? - Mayo Clinic",
+                  "domain": "www.mayoclinic.org",
+                  "url": "https://www.mayoclinic.org/diseases-conditions/cystitis/expert-answers/bladder-infection/faq-20057833",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Varied treatment options are available and may include the use of antibiotics over a long period of time. The most common method o...",
+                  "source_name": "Partners in Pelvic Health",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 31,
+                  "title": "Bladder Infection Treatment in Illinois - Expert Urogynecology",
+                  "domain": "www.partnersinpelvichealth.com",
+                  "url": "https://www.partnersinpelvichealth.com/bladder-urinary-tract-infections-uti/#:~:text=Varied%20treatment%20options%20are%20available%20and%20may,these%20recurrent%20UTIs%20before%20they%20ever%20occur.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Preventing bladder infections Urinate frequently (as soon as you feel the need to pass urine). Drink plenty of fluids (particularl...",
+                  "source_name": "myDr.com.au",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 32,
+                  "title": "Cystitis: bladder infection",
+                  "domain": "mydr.com.au",
+                  "url": "https://mydr.com.au/womens-health/cystitis-bladder-infection/#:~:text=Preventing%20bladder%20infections%20Urinate%20frequently%20(as%20soon,wiped%20over%20the%20entrance%20to%20the%20urethra.",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "DO use good hygiene. Women should wipe from front to back after using the toilet. Avoid douches and sprays (increase chances of ge...",
+                  "source_name": "Carle Health",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 33,
+                  "title": "Managing Your Urinary Tract Infection – Symptoms & Treatment | Carle.org",
+                  "domain": "carle.org",
+                  "url": "https://carle.org/conditions/gynecology-conditions/urinary-tract-infections",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Aug 18, 2023 — How to Prevent UTIs Drink plenty of water and fluids to help dilute your urine daily If you use menstrual products, sw...",
+                  "source_name": "Everlywell",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 34,
+                  "title": "How to Relieve UTI Pain and Discomfort",
+                  "domain": "www.everlywell.com",
+                  "url": "https://www.everlywell.com/blog/virtual-care/how-to-relieve-uti-pain/#:~:text=How%20to%20Prevent%20UTIs%20Drink%20plenty%20of,Wearing%20cotton%20underwear%20or%20other%20breathable%20fabrics",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "wipe from 'front to back' with toilet paper; it is best to blot with toilet paper and use each piece only once wear loose-fitting ...",
+                  "source_name": "myDr.com.au",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 35,
+                  "title": "How to manage cystitis at home",
+                  "domain": "mydr.com.au",
+                  "url": "https://mydr.com.au/pharmacy-care/cystitis-self-care/",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Prevention Hydration : Drinking plenty of water helps flush out bacteria from the urinary tract. Urinating and cleansing : Urinati...",
+                  "source_name": "Bhalani Urology",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 36,
+                  "title": "Urinary Tract Infection (UTI)",
+                  "domain": "bhalaniurologymd.com",
+                  "url": "https://bhalaniurologymd.com/conditions/urinary-tract-infection/#:~:text=Prevention%20Hydration%20:%20Drinking%20plenty%20of%20water,Emptying%20the%20bladder:%20Urinary%20tract%20health:%20Antibiotics",
+                  "publication_date": null
+                },
+                {
+                  "snippet": "Sep 5, 2023 — In people with overactive bladder syndrome, involuntary bladder contractions lead to frequent and often urgent urinatio...",
+                  "source_name": "WebMD",
+                  "thumbnail": null,
+                  "markdown": null,
+                  "position": 37,
+                  "title": "Frequent Urination in Men and Women: Causes & Treatments",
+                  "domain": "www.webmd.com",
+                  "url": "https://www.webmd.com/urinary-incontinence-oab/frequent-urination-causes-and-treatments#:~:text=In%20people%20with%20overactive%20bladder%20syndrome%2C%20involuntary,during%20the%20night%20to%20use%20the%20bathroom.",
+                  "publication_date": null
+                }
+              ],
+              "search_results": null,
+              "ai_search_volume": 368000,
+              "monthly_searches": [
+                {
+                  "year": 2025,
+                  "month": 9,
+                  "search_volume": 368000
+                },
+                {
+                  "year": 2025,
+                  "month": 8,
+                  "search_volume": 450000
+                },
+                {
+                  "year": 2025,
+                  "month": 7,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 6,
+                  "search_volume": 450000
+                },
+                {
+                  "year": 2025,
+                  "month": 5,
+                  "search_volume": 450000
+                },
+                {
+                  "year": 2025,
+                  "month": 4,
+                  "search_volume": 450000
+                },
+                {
+                  "year": 2025,
+                  "month": 3,
+                  "search_volume": 550000
+                },
+                {
+                  "year": 2025,
+                  "month": 2,
+                  "search_volume": 246000
+                },
+                {
+                  "year": 2025,
+                  "month": 1,
+                  "search_volume": 201000
+                },
+                {
+                  "year": 2024,
+                  "month": 12,
+                  "search_volume": 165000
+                },
+                {
+                  "year": 2024,
+                  "month": 11,
+                  "search_volume": 165000
+                },
+                {
+                  "year": 2024,
+                  "month": 10,
+                  "search_volume": 165000
+                }
+              ],
+              "first_response_at": "2025-11-09 02:07:56 +00:00",
+              "last_response_at": "2025-11-09 02:07:56 +00:00",
+              "brand_entities": null,
+              "fan_out_queries": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

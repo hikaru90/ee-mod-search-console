@@ -1,0 +1,284 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { ToolContext, ToolDescriptor } from 'eigen-sdk/official'
+import { bindTestHost } from 'eigen-sdk/official/test-kernel'
+import { InMemorySearchConsoleStore } from '../memory-store'
+import { createDataForSeoClient } from './api'
+import { createDfsGateway } from './gateway'
+import { InMemoryDfsStore } from './memory-store'
+import { runDueDataForSeo } from './schedule'
+import { createDataForSeoTools, type DfsDeps } from './tools'
+import { DFS_TOOL_NAMES, RANK_ENGINE, type DfsSettings } from './types'
+
+/**
+ * DataForSEO in the SEO module, end to end through its registry tools and the tick, against a fake
+ * api.dataforseo.com that answers with DataForSEO's documented example answers (fixtures/README.md).
+ * No request leaves the process.
+ */
+
+const ADA: ToolContext = { principal: { id: 'u-ada', kind: 'human', roles: ['admin'] }, requestId: 'r' }
+const ANNA: ToolContext = { principal: { id: 'u-anna', kind: 'human', roles: ['member'] }, requestId: 'r' }
+
+const fixture = (name: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')) as Record<string, unknown>
+const envelope = (cost: number, result: unknown[], data: Record<string, unknown> = {}) => ({
+  version: '0.1.20251215',
+  status_code: 20000,
+  status_message: 'Ok.',
+  time: '0.5 sec.',
+  cost,
+  tasks_count: 1,
+  tasks_error: 0,
+  tasks: [{ id: '12150000-0000-0000-0000-000000000001', status_code: 20000, status_message: 'Ok.', time: '0.4 sec.', cost, result_count: result.length, path: [], data, result }],
+})
+const month = (year: number, m: number, v: number) => ({ year, month: m, search_volume: v })
+/** A Labs keyword_ideas item, as docs.dataforseo.com lists its fields. */
+const idea = (keyword: string, volume: number, difficulty: number, intent: string) => ({
+  se_type: 'google',
+  keyword,
+  location_code: 2276,
+  language_code: 'de',
+  keyword_info: { se_type: 'google', last_updated_time: '2026-12-01', competition: 0.2, competition_level: 'LOW', cpc: 2.5, search_volume: volume, monthly_searches: [month(2026, 10, volume - 100), month(2026, 11, volume)] },
+  keyword_properties: { se_type: 'google', core_keyword: null, keyword_difficulty: difficulty },
+  search_intent_info: { se_type: 'google', main_intent: intent, foreign_intent: null },
+})
+
+type Sent = { method: string; path: string; body: unknown; auth: string }
+
+function setup(opts: { ideas?: unknown[]; badLogin?: boolean } = {}) {
+  let now = new Date('2026-12-15T10:00:00Z')
+  const sent: Sent[] = []
+  const taskId = (seed: string) => {
+    const h = createHash('sha256').update(seed).digest('hex')
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`
+  }
+  const posted: string[] = []
+  const answer = (path: string, body: unknown): unknown => {
+    if (path === '/v3/appendix/user_data')
+      return opts.badLogin
+        ? { version: '0.1', status_code: 40100, status_message: 'You are not authorized to access this resource.', time: '0 sec.', cost: 0, tasks_count: 0, tasks_error: 0, tasks: null }
+        : envelope(0, [{ login: 'ops@k.de', timezone: 'UTC', money: { total: 50, balance: 42.5, limits: {} } }])
+    if (path === '/v3/dataforseo_labs/google/keyword_ideas/live')
+      return envelope(0.0222, [{ se_type: 'google', seed_keywords: (body as [{ keywords: string[] }])[0].keywords, location_code: 2276, language_code: 'de', total_count: 2, items_count: 2, items: opts.ideas ?? [idea('team chat', 2400, 41, 'commercial'), idea('team chat app', 880, 35, 'transactional')] }])
+    if (path === '/v3/keywords_data/google_ads/search_volume/live') {
+      const asked = (body as [{ keywords: string[] }])[0].keywords
+      const template = (fixture('keywords_data_google_ads_search_volume_live').tasks as [{ result: Record<string, unknown>[] }])[0].result[0]!
+      return envelope(0.075, asked.map((k) => ({ ...template, keyword: k, location_code: 2276, language_code: 'de' })))
+    }
+    if (path === '/v3/dataforseo_labs/google/bulk_keyword_difficulty/live') {
+      const asked = (body as [{ keywords: string[] }])[0].keywords
+      return envelope(0.0103, [{ se_type: 'google', location_code: 2276, language_code: 'de', total_count: asked.length, items_count: asked.length, items: asked.map((k) => ({ se_type: 'google', keyword: k, keyword_difficulty: 12 })) }])
+    }
+    if (path === '/v3/serp/google/organic/task_post') {
+      const env = fixture('serp_google_organic_task_post') as { tasks: Record<string, unknown>[] } & Record<string, unknown>
+      const tasks = (body as Record<string, unknown>[]).map((p) => {
+        const id = taskId(JSON.stringify(p))
+        posted.push(id)
+        return { ...env.tasks[0]!, id, data: { ...(env.tasks[0]!.data as object), ...p } }
+      })
+      return { ...env, tasks_count: tasks.length, tasks }
+    }
+    if (path === '/v3/serp/google/organic/tasks_ready') {
+      const env = fixture('serp_google_organic_tasks_ready') as { tasks: Record<string, unknown>[] } & Record<string, unknown>
+      const t = env.tasks[0]!
+      return { ...env, tasks: [{ ...t, result: posted.map((id) => ({ ...(t.result as Record<string, unknown>[])[0], id })) }] }
+    }
+    if (path.startsWith('/v3/serp/google/organic/task_get/regular/')) return fixture('serp_google_organic_task_get_regular')
+    throw new Error(`the fake DataForSEO has no ${path}`)
+  }
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = new URL(String(input))
+    if (url.host !== 'api.dataforseo.com' || url.protocol !== 'https:') throw new Error(`a request left for ${url}`)
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    sent.push({ method: init?.method ?? 'GET', path: url.pathname, body, auth: (init?.headers as Record<string, string>).Authorization })
+    const a = answer(url.pathname, body) as { status_code: number }
+    return new Response(JSON.stringify(a), { status: a.status_code === 40100 ? 401 : 200 })
+  }
+  const dfs = new InMemoryDfsStore()
+  const search = new InMemorySearchConsoleStore()
+  const clock = () => now
+  const deps: DfsDeps = {
+    now: clock,
+    dfs,
+    gateway: createDfsGateway({ client: createDataForSeoClient(async () => ({ login: 'ops@k.de', password: 'pw' }), fakeFetch), store: dfs, now: clock }),
+    clientWith: (c) => createDataForSeoClient(() => c, fakeFetch),
+    sealCredentials: async (c) => `sealed(${c.login})`,
+    search,
+  }
+  const tools = createDataForSeoTools(async () => deps)
+  const run = (ctx: ToolContext, name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ctx, input)
+  const ready = async (over: Partial<DfsSettings> = {}) => {
+    await dfs.setConnection({ login: 'ops@k.de', credentialsSealed: 'sealed(ops@k.de)', connectedBy: 'u-ada', connectedAt: now })
+    await dfs.saveSettings({ ...(await dfs.settings()), monthlyLimitUsd: 20, locationCode: 2276, languageCode: 'de', ...over })
+  }
+  return { dfs, search, sent, run, tools, ready, deps, setNow: (iso: string) => (now = new Date(iso)), paths: () => sent.map((s) => s.path) }
+}
+
+beforeEach(() => bindTestHost())
+
+describe('DataForSEO tools', () => {
+  it('are exactly DFS_TOOL_NAMES; reads are for members, everything else is admin-only', () => {
+    const { tools } = setup()
+    expect(tools.map((t) => t.name)).toEqual([...DFS_TOOL_NAMES])
+    for (const t of tools) expect(t.permission.roles).toEqual(t.auditClass === 'read' ? ['admin', 'member'] : ['admin'])
+    for (const t of tools.filter((x) => x.auditClass !== 'read')) {
+      expect(t.approvalRisk, t.name).toBeDefined()
+      expect(t.activity, t.name).toBeDefined()
+    }
+  })
+
+  it('connect checks the login with DataForSEO (free) before sealing it; a refused login is stored nowhere', async () => {
+    const ok = setup()
+    expect(await ok.run(ADA, 'search_console.dataforseo_connect', { login: 'ops@k.de', password: 'pw' })).toEqual({ connected: true, login: 'ops@k.de', balanceUsd: 42.5 })
+    expect(ok.sent[0]).toMatchObject({ method: 'GET', path: '/v3/appendix/user_data', auth: `Basic ${Buffer.from('ops@k.de:pw').toString('base64')}` })
+    expect(await ok.dfs.connection()).toMatchObject({ login: 'ops@k.de', credentialsSealed: 'sealed(ops@k.de)', connectedBy: 'u-ada' })
+    expect(await ok.dfs.spendSince(new Date(0))).toBe(0)
+
+    const bad = setup({ badLogin: true })
+    await expect(bad.run(ADA, 'search_console.dataforseo_connect', { login: 'ops@k.de', password: 'wrong' })).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(await bad.dfs.connection()).toBeNull()
+  })
+
+  it('status says what is missing; members read it, the login is never in it', async () => {
+    const t = setup()
+    expect(await t.run(ANNA, 'search_console.dataforseo_status')).toMatchObject({ connected: false, missing: ['connection', 'monthly_limit', 'place'], monthToDateUsd: 0 })
+    await t.ready({ trackRanks: true })
+    const s = await t.run(ANNA, 'search_console.dataforseo_status')
+    expect(s).toMatchObject({ connected: true, login: 'ops@k.de', missing: ['target_domain'] })
+    expect(JSON.stringify(s)).not.toContain('sealed')
+  })
+
+  it('research sends nothing without a login or a monthly limit', async () => {
+    const t = setup()
+    await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toMatchObject({ code: 'not_configured' })
+    await t.dfs.setConnection({ login: 'ops@k.de', credentialsSealed: 's', connectedBy: 'u-ada', connectedAt: new Date() })
+    await t.dfs.saveSettings({ ...(await t.dfs.settings()), locationCode: 2276, languageCode: 'de' })
+    await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toMatchObject({ code: 'not_configured' })
+    expect(t.sent).toEqual([])
+  })
+
+  it('research: ideas with volume, months, difficulty and intent; a seed missing from the ideas gets Google Ads volume and Labs difficulty; the same research this month is not paid again', async () => {
+    const t = setup()
+    await t.ready()
+    const out = (await t.run(ADA, 'search_console.keyword_research', { seeds: ['Team  Chat', 'slack alternative'] })) as {
+      research: { id: number; seeds: string[]; found: number; costUsd: number }
+      keywords: Array<{ keyword: string; status: string; searchVolume: number | null; keywordDifficulty: number | null; mainIntent: string | null; competition: string | null; months: unknown[]; google: unknown }>
+    }
+    expect(t.paths()).toEqual([
+      '/v3/dataforseo_labs/google/keyword_ideas/live',
+      '/v3/keywords_data/google_ads/search_volume/live',
+      '/v3/dataforseo_labs/google/bulk_keyword_difficulty/live',
+    ])
+    expect(t.sent[0]!.body).toEqual([{ location_code: 2276, language_code: 'de', keywords: ['team chat', 'slack alternative'], limit: 100, order_by: ['keyword_info.search_volume,desc'] }])
+    expect(t.sent[1]!.body).toEqual([{ location_code: 2276, language_code: 'de', keywords: ['slack alternative'] }])
+    expect(out.research).toMatchObject({ seeds: ['team chat', 'slack alternative'], found: 3, costUsd: 0.1075 })
+    expect(out.keywords.map((k) => [k.keyword, k.status, k.searchVolume, k.keywordDifficulty, k.mainIntent])).toEqual([
+      ['team chat', 'idea', 2400, 41, 'commercial'],
+      ['slack alternative', 'idea', 2900, 12, null],
+      ['team chat app', 'idea', 880, 35, 'transactional'],
+    ])
+    expect(out.keywords[0]).toMatchObject({ competition: 'LOW', months: [{ year: 2026, month: 10, searchVolume: 2300 }, { year: 2026, month: 11, searchVolume: 2400 }], google: null })
+
+    await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat', 'slack alternative'] })
+    expect(t.sent).toHaveLength(3)
+    expect(await t.dfs.spendSince(new Date('2026-12-01T00:00:00Z'))).toBeCloseTo(0.1075)
+  })
+
+  it('a decision survives the next research; decide refuses unknown ids', async () => {
+    const t = setup()
+    await t.ready()
+    const out = (await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })) as { keywords: Array<{ id: number; keyword: string }> }
+    const chat = out.keywords.find((k) => k.keyword === 'team chat')!
+    await t.run(ADA, 'search_console.keywords_decide', { ids: [chat.id], status: 'target' })
+    t.setNow('2027-01-03T10:00:00Z')
+    await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })
+    expect((await t.dfs.keywords({ status: 'target' })).map((k) => k.keyword)).toEqual(['team chat'])
+    await expect(t.run(ADA, 'search_console.keywords_decide', { ids: [chat.id, 424242], status: 'dismissed' })).rejects.toMatchObject({ code: 'data_not_found' })
+  })
+
+  it('keywords shows what Search Console reports for exactly that query over the last 28 days', async () => {
+    const t = setup()
+    await t.ready()
+    const p = await t.search.addProperty({ engine: 'google', siteUrl: 'sc-domain:k.de', connectionId: 'google:u-ada', queryDimensions: { country: false, device: false } }, new Date())
+    await t.search.replaceDay(p.id, '2026-12-10', [], [
+      { day: '2026-12-10', page: 'https://k.de/chat', query: 'team chat', country: null, device: null, clicks: 3, impressions: 100, position: 8 },
+      { day: '2026-12-10', page: 'https://k.de/', query: 'team chat', country: null, device: null, clicks: 1, impressions: 100, position: 12 },
+    ])
+    await t.run(ADA, 'search_console.keywords_add', { keywords: ['Team Chat', 'nobody searches this'] })
+    const out = (await t.run(ANNA, 'search_console.keywords', { status: 'target' })) as { searchConsole: unknown; keywords: Array<{ keyword: string; google: unknown; metricsAt: unknown }> }
+    expect(out.searchConsole).toEqual({ siteUrl: 'sc-domain:k.de', from: '2026-11-17', to: '2026-12-14' })
+    expect(out.keywords.find((k) => k.keyword === 'team chat')).toMatchObject({ google: { clicks: 4, impressions: 200, ctr: 0.02, position: 10 }, metricsAt: null })
+    expect(out.keywords.find((k) => k.keyword === 'nobody searches this')).toMatchObject({ google: { clicks: 0, impressions: 0, ctr: null, position: null } })
+  })
+
+  it('a paid request is refused once the month reached the limit; answers already stored still come back', async () => {
+    const t = setup()
+    await t.ready({ monthlyLimitUsd: 0.05 })
+    await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })
+    await t.dfs.record({ hash: null, endpoint: 'x', response: {}, costUsd: 0.05, at: new Date('2026-12-15T09:00:00Z') })
+    await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat app'] })).rejects.toMatchObject({ code: 'permission_denied' })
+    const before = t.sent.length
+    await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })
+    expect(t.sent).toHaveLength(before)
+  })
+
+  it('settings_set validates the domain, place pairs and the LLM Responses model', async () => {
+    const t = setup()
+    await expect(t.run(ADA, 'search_console.dataforseo_settings_set', { targetDomain: 'https://k.de/x' })).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(t.run(ADA, 'search_console.dataforseo_settings_set', { locationCode: 2276 })).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(t.run(ADA, 'search_console.dataforseo_settings_set', { geoEngines: ['chat_gpt_responses'] })).rejects.toMatchObject({ code: 'invalid_input' })
+    const out = (await t.run(ADA, 'search_console.dataforseo_settings_set', { monthlyLimitUsd: 20, targetDomain: 'K.de.', locationCode: 2276, languageCode: 'de', rankDepth: 20 })) as { settings: DfsSettings }
+    expect(out.settings).toMatchObject({ monthlyLimitUsd: 20, targetDomain: 'k.de', locationCode: 2276, languageCode: 'de', rankDepth: 20, updatedBy: 'u-ada' })
+  })
+})
+
+describe('DataForSEO tick', () => {
+  it('does nothing without a login or a monthly limit', async () => {
+    const t = setup()
+    await t.dfs.requestJobs(['refresh'])
+    expect(await runDueDataForSeo({ store: t.dfs, gateway: t.deps.gateway, now: t.deps.now })).toEqual([])
+    expect(t.sent).toEqual([])
+  })
+
+  it('refreshes targets added by name, once this month', async () => {
+    const t = setup()
+    await t.ready()
+    await t.run(ADA, 'search_console.keywords_add', { keywords: ['team chat'] })
+    const tick = () => runDueDataForSeo({ store: t.dfs, gateway: t.deps.gateway, now: t.deps.now })
+    expect((await tick()).map((o) => [o.job, o.ok])).toEqual([['refresh', true]])
+    expect((await t.dfs.keywords({ status: 'target' }))[0]).toMatchObject({ keyword: 'team chat', searchVolume: 2900, keywordDifficulty: 12, competition: 'HIGH' })
+    expect(await tick()).toEqual([])
+    expect(t.paths()).toEqual(['/v3/keywords_data/google_ads/search_volume/live', '/v3/dataforseo_labs/google/bulk_keyword_difficulty/live'])
+  })
+
+  it('checks the targets’ ranks daily when switched on, and collects them when DataForSEO has them ready', async () => {
+    const t = setup()
+    await t.ready({ trackRanks: true, targetDomain: 'expedia.com' })
+    const [k] = await t.dfs.upsertKeywords(
+      [{ keyword: 'flights to sfo', locationCode: 2276, languageCode: 'de', metrics: { searchVolume: 1, competition: null, cpc: null, keywordDifficulty: null, mainIntent: null, months: [] } }],
+      { status: 'target', by: 'u-ada', at: new Date('2026-12-15T09:00:00Z') },
+    )
+    const tick = () => runDueDataForSeo({ store: t.dfs, gateway: t.deps.gateway, now: t.deps.now })
+    expect((await tick()).map((o) => [o.job, o.ok])).toEqual([['ranks', true]])
+    expect(t.paths()).toEqual(['/v3/serp/google/organic/task_post'])
+    t.setNow('2026-12-15T10:05:00Z')
+    expect(await tick()).toEqual([])
+    t.setNow('2026-12-15T10:11:00Z')
+    expect((await tick()).map((o) => [o.job, o.ok])).toEqual([['collect', true]])
+    expect(await t.dfs.rankings({})).toEqual([{ day: '2026-12-15', keywordId: k!.id, keyword: 'flights to sfo', engine: RANK_ENGINE, position: 2, url: 'https://www.expedia.com/lp/flights/jfk/sfo/new-york-to-san-francisco', depth: 10 }])
+  })
+
+  it('a failed job waits an hour unless run_now asks again', async () => {
+    const t = setup()
+    await t.ready({ trackRanks: true })
+    await t.dfs.upsertKeywords([{ keyword: 'x', locationCode: 2276, languageCode: 'de', metrics: null }], { status: 'target', by: 'u-ada', at: new Date() })
+    const tick = () => runDueDataForSeo({ store: t.dfs, gateway: t.deps.gateway, now: t.deps.now })
+    const first = await tick()
+    expect(first.find((o) => o.job === 'ranks')).toMatchObject({ ok: false, code: 'not_configured' })
+    t.setNow('2026-12-15T10:30:00Z')
+    expect((await tick()).map((o) => o.job)).not.toContain('ranks')
+    await t.run(ADA, 'search_console.dataforseo_run_now', { jobs: ['ranks'] })
+    expect((await tick()).map((o) => o.job)).toContain('ranks')
+    expect((await t.dfs.schedule()).requested).toEqual([])
+  })
+})
