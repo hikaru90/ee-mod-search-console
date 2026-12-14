@@ -39,6 +39,13 @@ export const SEARCH_CONSOLE_TOOL_NAMES = [
   'search_console.site_pages',
   'search_console.site_page',
   'search_console.suggest_subpages',
+  // "Plan for a keyword" (plans/): the stored job, Apply / Undo through the Website module's source tools.
+  'search_console.plan_start',
+  'search_console.plan_list',
+  'search_console.plan_get',
+  'search_console.plan_apply',
+  'search_console.plan_undo',
+  'search_console.site_source',
 ] as const
 
 /** The search engines a property reads from: Google Search Console or Bing Webmaster Tools. */

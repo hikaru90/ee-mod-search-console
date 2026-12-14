@@ -5,6 +5,8 @@ import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PgSearchConsoleStore } from './db-store'
 import { describeSearchConsoleStore } from './store-contract'
+import { PgPlanStore } from './plans/db-store'
+import { describePlanStore } from './plans/store-contract'
 
 /**
  * The Postgres SearchConsoleStore on a real Postgres (the core's test DB, :5433), AS THE MODULE ROLE
@@ -80,16 +82,24 @@ describe.skipIf(!url)('Search Console store (Postgres, module role)', () => {
     }
   })
 
-  it('runs every migration as the module role inside its own schema, which holds the five tables', async () => {
-    expect(applied).toEqual(['0001_init', '0002_bing'])
+  it('runs every migration as the module role inside its own schema, which holds its tables', async () => {
+    expect(applied).toEqual(['0001_init', '0002_bing', '0003_site', '0004_keyword_plans'])
     const [who] = await sql`SELECT current_user AS u, current_schema() AS s`
     expect(who).toEqual({ u: ROLE, s: ROLE })
     const tables = await owner`SELECT table_name FROM information_schema.tables WHERE table_schema = ${ROLE} ORDER BY table_name`
-    expect(tables.map((r) => r.table_name)).toEqual(['bing_connection', 'daily_page', 'daily_query', 'page', 'property'])
+    expect(tables.map((r) => r.table_name)).toEqual(['bing_connection', 'daily_page', 'daily_query', 'keyword_plan', 'page', 'property', 'site_crawl', 'site_link', 'site_page'])
   })
 
   describeSearchConsoleStore('Postgres', async () => {
-    await sql`TRUNCATE property, page, daily_page, daily_query, bing_connection RESTART IDENTITY`
+    await sql`TRUNCATE property, page, daily_page, daily_query, bing_connection, site_crawl, site_page, site_link, keyword_plan RESTART IDENTITY`
     return new PgSearchConsoleStore(sql)
+  })
+
+  describePlanStore('Postgres', async () => {
+    await sql`TRUNCATE property, keyword_plan CASCADE`
+    const store = new PgSearchConsoleStore(sql)
+    const a = await store.addProperty({ engine: 'google', siteUrl: 'sc-domain:a.de', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, new Date())
+    const b = await store.addProperty({ engine: 'google', siteUrl: 'sc-domain:b.de', connectionId: 'google:u1', queryDimensions: { country: false, device: false } }, new Date())
+    return { store: new PgPlanStore(sql), propertyId: a.id, otherPropertyId: b.id }
   })
 })

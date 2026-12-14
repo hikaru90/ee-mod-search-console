@@ -11,6 +11,10 @@ import { InMemorySiteStore } from './site/memory-store'
 import { sitePage } from './site/store-contract'
 import { createSearchConsoleTools } from './tools'
 import { SEARCH_CONSOLE_TOOL_NAMES, type PageDayRow, type QueryDayRow } from './types'
+import { InMemoryPlanStore } from './plans/memory-store'
+import { ALTERNATIVES, ALTERNATIVES_JS, chatDouble, GOOD_EDITS, gwPlan, siteFiles } from './plans/site-fixture'
+import { verdictOf } from './plans/verdict'
+import { WebsiteDouble } from './plans/website-double'
 
 const NOW = new Date('2026-12-09T10:00:00Z') // Google's yesterday: 2026-12-08
 const ANNA: ToolContext = { principal: { id: 'u-anna', kind: 'human', roles: ['member'] }, requestId: 'r' }
@@ -91,8 +95,15 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
   /** The keyword plan's engines, faked: for whom they were made, Jev answers by URL, the writer echoes what it was asked. */
   const planCalls: string[] = []
   const fits: Record<string, 'answers' | 'partly' | 'off_topic'> = { [A]: 'answers', [B]: 'partly' }
+  const plans = new InMemoryPlanStore()
+  const website = new WebsiteDouble({ files: siteFiles() })
+  const model = chatDouble([GOOD_EDITS])
   const deps: SearchConsoleDeps = {
     now: () => NOW,
+    plans,
+    callTool: website.call,
+    siteEditChat: model.chat,
+    personCall: async (id) => (id === 'u-ada' ? { principal: { id, kind: 'human', roles: ['admin'] }, requestId: 'tick' } : null),
     keywordPlanFor: (ctx) => {
       planCalls.push(`engines:${ctx.principal.id}`)
       return {
@@ -127,7 +138,7 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
   const tools = createSearchConsoleTools(async () => deps)
   const runAs = (ctx: ToolContext, name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ctx, input)
   const run = (name: string, input: unknown = {}) => runAs(ANNA, name, input)
-  return { store, site, ids, deps, tools, run, runAs, google, sitesAsked, bingKeysTried, planCalls }
+  return { store, site, ids, deps, tools, run, runAs, google, sitesAsked, bingKeysTried, planCalls, plans, website, model }
 }
 
 const A = 'https://k.de/a'
@@ -165,7 +176,12 @@ describe('search console module definition', () => {
       // Reading the site and asking Jev change state / cost money: logged as activity.
       'search_console.crawl_site',
       'search_console.suggest_subpages',
+      // Keyword plans: asking for one (costs decisions and model calls), Apply and Undo (change the site).
+      'search_console.plan_start',
+      'search_console.plan_apply',
+      'search_console.plan_undo',
     ])
+    expect(tools.filter((t) => t.auditClass === 'external').map((t) => t.name)).toEqual(['search_console.plan_apply', 'search_console.plan_undo'])
     expect(tools.filter((t) => (t.permission as { roles: string[] }).roles.length === 1).map((t) => t.name)).toEqual([
       'search_console.connect',
       'search_console.sites',
@@ -175,7 +191,15 @@ describe('search console module definition', () => {
       'search_console.bing_connect',
       'search_console.bing_sites',
       'search_console.bing_disconnect',
+      'search_console.plan_start',
+      'search_console.plan_list',
+      'search_console.plan_get',
+      'search_console.plan_apply',
+      'search_console.plan_undo',
+      'search_console.site_source',
     ])
+    // Every tool answers in the shape it declares (MCP clients validate structuredContent).
+    expect(tools.filter((t) => !t.outputSchema).map((t) => t.name)).toEqual([])
   })
 
 })
@@ -589,5 +613,82 @@ describe('site inventory tools', () => {
     expect(one.linksOut).toHaveLength(2)
     expect(one.linksIn).toEqual([{ fromUrl: B, toUrl: A, anchor: 'Home', nofollow: false, inChrome: true }])
     await expect(f.run('search_console.site_page', { url: 'https://k.de/x' })).rejects.toThrow(/not in the site inventory/)
+  })
+})
+
+describe('keyword plan tools', () => {
+  const tool = (tools: ToolDescriptor[], name: string) => tools.find((t) => t.name === name)!
+
+  it('plan_start queues a plan as the person who asks; the same keyword still under way is that plan; an agent is no person', async () => {
+    const f = await fixture()
+    const a = (await f.runAs(ADA, 'search_console.plan_start', { keyword: '  Google Workspace Alternative ' })) as { id: string }
+    expect(a).toEqual({ id: a.id, status: 'queued', keyword: 'Google Workspace Alternative', engine: 'google', siteUrl: 'sc-domain:k.de' })
+    expect(await f.plans.get(a.id)).toMatchObject({ propertyId: f.ids[0], requestedBy: 'u-ada', status: 'queued' })
+    expect(await f.runAs(ADA, 'search_console.plan_start', { keyword: 'google  workspace alternative' })).toMatchObject({ id: a.id })
+    await f.plans.update(a.id, { status: 'failed', error: 'x' }, NOW)
+    expect(await f.runAs(ADA, 'search_console.plan_start', { keyword: 'google workspace alternative' })).not.toMatchObject({ id: a.id })
+    await expect(f.runAs(AGENT, 'search_console.plan_start', { keyword: 'x' })).rejects.toMatchObject({ code: 'no_person' })
+    await expect(f.runAs(ADA, 'search_console.plan_start', { keyword: '' })).rejects.toThrow()
+    const listed = (await f.runAs(ADA, 'search_console.plan_list', {})) as { plans: Array<{ keyword: string; status: string }> }
+    expect(listed.plans.map((p) => p.status).sort()).toEqual(['failed', 'queued']) // asked at the same instant: either order
+    expect(tool(f.tools, 'search_console.plan_list').outputSchema!.parse(listed)).toEqual(listed)
+  })
+
+  it('plan_get: the verdict in both languages, the plan, the change as a line diff per file; Apply and Undo through the Website tools as the caller', async () => {
+    const f = await fixture()
+    const { id } = (await f.runAs(ADA, 'search_console.plan_start', { keyword: 'google workspace alternative unternehmen' })) as { id: string }
+    const plan = gwPlan()
+    const after = ALTERNATIVES.replace("{ heading: 'Mail', body: 'Your mail runs on your server.' }", "{ heading: 'Mail', body: 'Your mail runs on your server.' }, { heading: 'For companies', body: 'x' }")
+    await f.plans.update(
+      id,
+      {
+        status: 'ready',
+        finishedAt: NOW,
+        plan,
+        verdict: verdictOf(plan),
+        change: { app: 'site', repo: 'k/site', branch: 'main', rev: f.website.rev, files: [{ path: ALTERNATIVES_JS, before: ALTERNATIVES, after }], summary: 'Adds a section.', notDone: [] },
+      },
+      NOW,
+    )
+    const got = (await f.runAs(ADA, 'search_console.plan_get', { id })) as Record<string, any>
+    expect(tool(f.tools, 'search_console.plan_get').outputSchema!.parse(got)).toEqual(got)
+    expect(got.verdict.text.en.verdict).toMatch(/^For “google workspace alternative unternehmen” Google shows \/alternativen at position 88/)
+    expect(got.verdict.text.de.outlook).toMatch(/Links und Erwähnungen von anderen Websites/)
+    expect(got.change.files).toEqual([{ path: ALTERNATIVES_JS, added: 1, removed: 1, hunks: [expect.objectContaining({ oldLines: 7, newLines: 7 })] }])
+    expect(got.change).not.toHaveProperty('files.0.before')
+
+    const applied = await f.runAs(ADA, 'search_console.plan_apply', { id })
+    expect(tool(f.tools, 'search_console.plan_apply').outputSchema!.parse(applied)).toMatchObject({ status: 'applied', deploy: 'queued' })
+    expect(f.website.of('website.app_source_commit').map((c) => c.by)).toEqual(['u-ada'])
+    expect((await f.runAs(ADA, 'search_console.plan_get', { id })) as Record<string, unknown>).toMatchObject({ status: 'applied', applied: { by: 'u-ada', deploy: { state: 'queued' } } })
+    await expect(f.runAs(ADA, 'search_console.plan_get', { id: '00000000-0000-4000-8000-000000000000' })).rejects.toMatchObject({ code: 'data_not_found' })
+  })
+
+  it('a ready plan without a change says why, in both languages; Apply refuses it', async () => {
+    const f = await fixture()
+    const { id } = (await f.runAs(ADA, 'search_console.plan_start', { keyword: 'k' })) as { id: string }
+    await f.plans.update(id, { status: 'ready', plan: gwPlan(), verdict: verdictOf(gwPlan()), changeGap: { reason: 'no_app', hosts: ['k.de', 'www.k.de'], apps: [] } }, NOW)
+    const got = (await f.runAs(ADA, 'search_console.plan_get', { id })) as { changeGap: { text: { en: string; de: string } } }
+    expect(got.changeGap.text.en).toBe('No app in Website → Apps serves k.de, www.k.de, so the module cannot change the site’s source.')
+    expect(got.changeGap.text.de).toMatch(/^Keine App unter Website → Apps bedient k.de, www.k.de/)
+    await expect(f.runAs(ADA, 'search_console.plan_apply', { id })).rejects.toMatchObject({ code: 'not_configured' })
+  })
+
+  it('site_source: the app serving the property, its repo and whether ee may write (with the fix); none says so', async () => {
+    const f = await fixture()
+    const out = await f.runAs(ADA, 'search_console.site_source', {})
+    expect(tool(f.tools, 'search_console.site_source').outputSchema!.parse(out)).toEqual({
+      engine: 'google',
+      siteUrl: 'sc-domain:k.de',
+      hosts: ['k.de', 'www.k.de'],
+      app: { name: 'site', repo: 'k/site', branch: 'main' },
+      gap: null,
+      write: { canWrite: true, reason: null, fixUrl: null },
+    })
+    f.website.canWrite = { canWrite: false, reason: 'The deploy key may only read.', fixUrl: 'https://github.com/k/site/settings/keys' }
+    expect(await f.runAs(ADA, 'search_console.site_source', {})).toMatchObject({ write: { canWrite: false, fixUrl: 'https://github.com/k/site/settings/keys' } })
+    expect(f.website.calls.every((c) => c.by === 'u-ada')).toBe(true)
+    f.website.apps = []
+    expect(await f.runAs(ADA, 'search_console.site_source', {})).toMatchObject({ app: null, write: null, gap: { reason: 'no_app' } })
   })
 })

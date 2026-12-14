@@ -1,7 +1,9 @@
-import { error } from '@sveltejs/kit'
+import { error, redirect } from '@sveltejs/kit'
 import type { RegistryCall } from 'eigen-sdk/official'
-import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
-import { member, run, type Engine, type Property, type Status } from '../../../page-server'
+import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
+import { act, field, member, run, type Engine, type Property, type Status } from '../../../page-server'
+import type { PlanListItem } from '../../../plans/tools'
+import { SEARCH_CONSOLE_PAGE } from '../../../types'
 import { rangeChoiceOf, rangeDays, RangeParamError, type RangeChoice } from '../../../range'
 import { lastCompleteDay, oldestKeptDay } from '../../../sync/window'
 import type { DayRange } from '../../../types'
@@ -12,6 +14,8 @@ import type { DayRange } from '../../../types'
  * site's two engines side by side (never summed). Connecting Google or Bing and adding properties live
  * on /m/search-console/settings. A client of the search_console.* tools only (run as the signed-in
  * member through the kernel registry), so the CLI, MCP and the agent see exactly what this page shows.
+ * Admins also get "Plan for a keyword" (search_console.plan_start → the plan's own page) and the
+ * property's recent plans (search_console.plan_list).
  */
 
 type View = Engine | 'both'
@@ -23,6 +27,8 @@ type Report = {
 }
 
 const VIEWS: readonly View[] = ['google', 'bing', 'both']
+/** Recent keyword plans shown under the box. */
+const RECENT_PLANS = 8
 /** Rows per table: enough to scroll through, as Search Console's own table. */
 const ROWS = 100
 
@@ -67,10 +73,13 @@ export const load = (async ({ locals, url }) => {
   const pairs: Array<{ host: string; google: Property; bing: Property }> = []
   let pair: (typeof pairs)[number] | null = null
   let both: { google: Report; bing: Report } | null = null
+  let recentPlans: PlanListItem[] = []
 
   if (view !== 'both') {
     property = properties.find((p) => p.siteUrl === wanted) ?? properties[0] ?? null
     if (property) report = await reportFor(ctx, property, days)
+    if (property && admin)
+      recentPlans = (await run<{ plans: PlanListItem[] }>(ctx, 'search_console.plan_list', { siteUrl: property.siteUrl, engine: property.engine, limit: RECENT_PLANS })).plans
   } else {
     // Both: a site with a Google and a Bing property, matched on its host.
     const google = status.properties.filter((p) => p.engine === 'google')
@@ -100,5 +109,18 @@ export const load = (async ({ locals, url }) => {
     pairs,
     pair,
     both,
+    recentPlans,
   }
 }) satisfies PageServerLoad
+
+export const actions = {
+  /** search_console.plan_start: the plan runs in the background; its own page follows it. */
+  plan: async ({ locals, request }) => {
+    const { ctx } = await member(locals)
+    const form = await request.formData()
+    const input = { keyword: field(form, 'keyword'), siteUrl: field(form, 'siteUrl'), engine: field(form, 'engine') }
+    const out = await act<{ id: string }>('plan', 'Starting a keyword plan', 'search_console.plan_start', input, ctx)
+    if (out.ok) redirect(303, `${SEARCH_CONSOLE_PAGE}/plans/${encodeURIComponent(out.value.id)}`)
+    return out.failure
+  },
+} satisfies Actions

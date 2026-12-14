@@ -4,6 +4,7 @@
   import { messageFns } from 'eigen-sdk/official'
   import { Button, docTitle, enhance, ErrorNotice, page, PageFrame, PageHeader, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
   import { searchConsoleMessages } from '../../../../messages'
+  import { planMessages } from '../../../../plans/messages'
   import type { Property } from '../../../../page-server'
   import type { actions, load } from './+page.server'
 
@@ -15,6 +16,7 @@
   let { data, form }: PageProps<typeof load, typeof actions> = $props()
 
   const m = messageFns(searchConsoleMessages, uiLocale)
+  const pm = messageFns(planMessages, uiLocale)
 
   const when = (iso: string) => new Date(iso).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })
   const SYNC_WORDS = {
@@ -194,5 +196,38 @@
       {/if}
       {@render followed(bingProps, 'seo-bing-properties')}
     </section>
+
+    {#if data.admin && data.sources.length > 0}
+      <section class="space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-site-source">
+        <div class="space-y-1">
+          <h2 class="text-base font-medium">{pm.site_source_title()}</h2>
+          <p class="text-xs text-muted-foreground">{pm.site_source_help()}</p>
+        </div>
+        <ul class="divide-y divide-border rounded-xl border border-border">
+          {#each data.sources as s (s.engine + s.siteUrl)}
+            <li class="space-y-1 px-4 py-3 text-sm">
+              <p class="font-medium [overflow-wrap:anywhere]">{s.siteUrl} <span class="text-xs font-normal text-muted-foreground">({s.engine})</span></p>
+              {#if s.error}
+                <ErrorNotice class="text-xs" error={s.error.error} agent={s.error.agent} attempted={pm.site_source_attempted()} />
+              {:else if s.value?.app}
+                <p class="text-xs text-muted-foreground">{pm.site_source_app({ app: s.value.app.name, repo: s.value.app.repo, branch: s.value.app.branch })}</p>
+                {#if s.value.write?.canWrite}
+                  <p class="text-xs text-muted-foreground">{pm.site_source_can_write()}</p>
+                {:else if s.value.write}
+                  <p class="text-xs text-destructive">
+                    {pm.site_source_cannot_write({ reason: s.value.write.reason ?? '' })}
+                    {#if s.value.write.fixUrl}
+                      <a class="underline underline-offset-2" href={s.value.write.fixUrl} target="_blank" rel="noreferrer">{pm.site_source_fix()}</a>
+                    {/if}
+                  </p>
+                {/if}
+              {:else if s.value?.gap}
+                <p class="text-xs text-muted-foreground">{s.value.gap.text[uiLocale()]}</p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   </div>
 </PageFrame>

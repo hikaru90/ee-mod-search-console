@@ -22,6 +22,13 @@
       "when": 1797100000001,
       "tag": "0003_site",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797200000001,
+      "tag": "0004_keyword_plans",
+      "breakpoints": true
     }
   ]
 }

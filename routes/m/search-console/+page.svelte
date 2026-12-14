@@ -3,23 +3,28 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, PageFrame, PageHeader, Popover, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, Popover, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
   import MetricsTable from '../../../components/metrics-table.svelte'
   import RangePicker from '../../../components/range-picker.svelte'
   import { joinEngines } from '../../../joined'
   import { searchConsoleMessages } from '../../../messages'
   import { siteMessages } from '../../../site/messages'
+  import { planMessages } from '../../../plans/messages'
+  import PlanStatus from '../../../components/plan-status.svelte'
   import { rangeParams, type RangeChoice } from '../../../range'
-  import type { load } from './+page.server'
+  import type { actions, load } from './+page.server'
 
   /**
    * SEO (plan/phase-seo-modules.md §2), shaped like Search Console's Performance report: the date range
    * top right, the top queries and pages as the page. Connecting Google / Bing and adding sites live in
    * the settings (the gear). Every number comes from a search_console.* tool.
    */
-  let { data }: PageProps<typeof load> = $props()
+  let { data, form }: PageProps<typeof load, typeof actions> = $props()
 
   const m = messageFns(searchConsoleMessages, uiLocale)
+  const pm = messageFns(planMessages, uiLocale)
+  const planFailure = $derived(form && 'error' in form ? form : null)
+  let planning = $state(false)
   const site = messageFns(siteMessages, uiLocale)
 
   const when = (iso: string) => new Date(iso).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })
@@ -156,6 +161,63 @@
       {/if}
     {/if}
   </div>
+
+  {#if data.admin && data.property}
+    {@const p = data.property}
+    <section class="mt-6 space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-plan-box">
+      <div class="space-y-1">
+        <h2 class="text-base font-medium">{pm.plan_box_title()}</h2>
+        <p class="text-sm text-muted-foreground">{pm.plan_box_help()}</p>
+      </div>
+      {#if planFailure}
+        <ErrorNotice class="text-xs" error={planFailure.error} agent={planFailure.agent ?? null} attempted={pm.plan_attempted_start()} />
+      {/if}
+      <form
+        method="post"
+        action="?/plan"
+        class="flex flex-wrap items-center gap-2"
+        use:enhance={() => {
+          planning = true
+          return async ({ update }) => {
+            await update()
+            planning = false
+          }
+        }}>
+        <input type="hidden" name="siteUrl" value={p.siteUrl} />
+        <input type="hidden" name="engine" value={p.engine} />
+        <Input
+          name="keyword"
+          required
+          maxlength={200}
+          autocomplete="off"
+          aria-label={pm.plan_box_label()}
+          placeholder={pm.plan_box_placeholder()}
+          class="h-10 min-w-0 flex-1"
+          data-testid="seo-plan-keyword" />
+        <Button type="submit" class="h-10" disabled={planning} data-testid="seo-plan-start">{pm.plan_box_start()}</Button>
+      </form>
+      <div class="space-y-2">
+        <h3 class="text-sm font-medium">{pm.plan_box_recent()}</h3>
+        {#if data.recentPlans.length === 0}
+          <p class="text-xs text-muted-foreground">{pm.plan_box_none()}</p>
+        {:else}
+          <ul class="divide-y divide-border rounded-xl border border-border" data-testid="seo-plan-recent">
+            {#each data.recentPlans as plan (plan.id)}
+              <li>
+                <a href={resolve('/m/search-console/plans/[id]', { id: plan.id })} class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm hover:bg-muted/40">
+                  <span class="min-w-0 font-medium [overflow-wrap:anywhere]">{plan.keyword}</span>
+                  <span class="flex items-center gap-3 text-xs text-muted-foreground">
+                    <PlanStatus status={plan.status} deploy={plan.undo?.deploy.state ?? plan.applied?.deploy.state ?? null} />
+                    <span>{when(plan.createdAt)}</span>
+                  </span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    </section>
+  {/if}
 
   {#if !data.anyProperty}
     <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-16 text-center" data-testid="seo-empty">

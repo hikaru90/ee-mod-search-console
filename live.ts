@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { SearchConsoleDeps } from './tools'
 import {
   decisionsOf,
@@ -18,6 +19,8 @@ import { createSearchConsoleClient } from './api/client'
 import { connectionOf } from './connection'
 import { PgSearchConsoleStore } from './db-store'
 import { PgSiteStore } from './site/db-store'
+import { PgPlanStore } from './plans/db-store'
+import { SITE_EDIT_TASK } from './keyword-plan/site-edit'
 import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } from './types'
 
 /**
@@ -29,7 +32,11 @@ import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } f
  *  - secrets: the host's seal for this module's secrets (`secretsOf(ctx)`; the Bing API key is stored sealed);
  *  - site: the site inventory's tables (site/db-store.ts, same connection);
  *  - decisions: Jev on this module's kinds (`decisionsOf(ctx)`; suggest_subpages, keyword_plan);
- *  - llm: the gateway (`ctx.llm`), the keyword plan's writer;
+ *  - llm: the gateway (`ctx.llm`), the keyword plan's writer and the site edit (task seo.site_edit);
+ *  - plans: the keyword plans' table (plans/db-store.ts, same connection);
+ *  - callTool: the website.* tools through the kernel registry, as the person a plan is for
+ *    (`ctx.registry.execute`: their permission, their approval, their name on the commit);
+ *  - personCall: a member as a registry caller with their real roles (`ctx.people.members()`), for the tick;
  *  - API clients read with the grant's access token (refreshed by the host) or the opened Bing key.
  */
 
@@ -77,6 +84,14 @@ export async function searchConsoleDeps(): Promise<SearchConsoleDeps> {
       return bingClientWithKey(apiKey)
     },
     keywordPlanFor: (call) => keywordPlanEngines(ctx, decisions, call),
+    plans: new PgPlanStore(sql),
+    callTool: (tool, input, call) => ctx.registry.execute(tool, input, { principal: call.principal, requestId: call.requestId }),
+    siteEditChat: (call, messages) =>
+      ctx.llm.chat({ userId: call.principal.id, messages, temperature: 0.2, maxTokens: 8000, task: SITE_EDIT_TASK, responseFormat: 'json_object' } as Parameters<OfficialModuleContext['llm']['chat']>[0]),
+    personCall: async (personId) => {
+      const m = (await ctx.people.members()).find((x) => x.id === personId)
+      return m ? { principal: { id: m.id, kind: 'human', roles: [...m.roles] }, requestId: randomUUID() } : null
+    },
   }
 }
 

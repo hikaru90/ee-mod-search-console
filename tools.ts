@@ -19,6 +19,11 @@ import { CRAWL_STALE_MS, indexable, pageKey, type SitePage, type SiteStore } fro
 import { keywordPlan, type KeywordPlanDeps } from './keyword-plan/plan'
 import { fromSiteInventory } from './keyword-plan/site-read'
 import { connectionIdOf, connectionOf } from './connection'
+import { propertyOf } from './properties'
+import type { PlanJobDeps } from './plans/jobs'
+import { createPlanTools } from './plans/tools'
+import type { PlanStore } from './plans/types'
+import { keywordPlanOutput, metricsSchema, rangeSchema } from './schemas'
 import { changesBetween, finalize, type Metrics } from './metrics'
 import { addDays, assertDay } from './sync/days'
 import { lastCompleteDay } from './sync/window'
@@ -69,6 +74,14 @@ export type SearchConsoleDeps = SyncDeps & {
   decide: ModuleDecisions['decide']
   /** search_console.keyword_plan's engines as the calling person: Jev's kinds and the writer (keyword-plan/plan.ts). */
   keywordPlanFor: (ctx: ToolContext) => Omit<KeywordPlanDeps, 'store' | 'site'>
+  /** The keyword plans asked for on the SEO page (plans/). */
+  plans: PlanStore
+  /** A registry tool as this call: the website.* tools, as the person (ctx.registry.execute). */
+  callTool: PlanJobDeps['callTool']
+  /** The site edit's model call as a person (task seo.site_edit). */
+  siteEditChat: PlanJobDeps['siteEditChat']
+  /** A member as a registry caller with their real roles (the tick acting for them); null: no member. */
+  personCall: PlanJobDeps['personCall']
 }
 
 const ROLES = { roles: ['admin', 'member'] }
@@ -131,24 +144,6 @@ const rangeInput = {
   days: z.number().int().min(1).max(500).default(28).describe('The last N days ending on Google’s yesterday (when from/to are not given).'),
 }
 
-const metricsSchema = z.object({ clicks: z.number(), impressions: z.number(), ctr: z.number().nullable(), position: z.number().nullable() })
-const rangeSchema = z.object({ from: z.string(), to: z.string() })
-
-const named = (ps: SearchConsoleProperty[]) => ps.map((x) => `${x.siteUrl} (${x.engine})`).join(', ')
-
-/** The one property siteUrl and engine name; refuses (naming the choices) when none or several are left. */
-async function propertyOf(d: SearchConsoleDeps, siteUrl: string | undefined, engine: SearchEngine | undefined): Promise<SearchConsoleProperty> {
-  const all = await d.store.properties()
-  if (all.length === 0) throw toolRefusal('not_configured', 'No search property is added yet (Google or Bing).')
-  const left = all.filter((x) => (siteUrl === undefined || x.siteUrl === siteUrl) && (engine === undefined || x.engine === engine))
-  if (left.length === 0) {
-    const asked = [siteUrl, engine && `on ${engine}`].filter(Boolean).join(' ')
-    throw toolRefusal('invalid_input', `No search property ${asked}. Added: ${named(all)}.`)
-  }
-  if (left.length > 1)
-    throw toolRefusal('invalid_input', `More than one search property fits; name one (siteUrl, engine): ${named(left)}.`)
-  return left[0]
-}
 
 function rangeOf(d: SearchConsoleDeps, input: { from?: string; to?: string; days: number }): DayRange {
   if ((input.from === undefined) !== (input.to === undefined)) throw toolRefusal('invalid_input', 'Give both from and to, or neither (then the last `days` days).')
@@ -453,48 +448,6 @@ const keywordPlanInput = z.object({
   engine: engineInput,
   ...rangeInput,
   days: z.number().int().min(1).max(500).default(90).describe('The last N days ending on Google’s yesterday (when from/to are not given).'),
-})
-
-const planPage = z.object({
-  url: z.string(),
-  title: z.string().nullable(),
-  fit: z.enum(['answers', 'partly', 'off_topic']),
-  keyword: metricsSchema.nullable(),
-  share: z.number(),
-  contentRead: z.boolean(),
-})
-
-const keywordPlanOutput = z.object({
-  engine: z.enum(SEARCH_ENGINES),
-  siteUrl: z.string(),
-  keyword: z.string(),
-  range: rangeSchema,
-  intent: z.enum(['brand', 'know', 'do', 'visit', 'other_website']),
-  total: metricsSchema,
-  move: z.enum(['improve_page', 'add_section', 'new_page', 'not_worth_it']),
-  reason: z.enum(['other_website', 'already_top']).nullable(),
-  band: z.enum(['top3', 'page1', 'page2', 'deep', 'absent']),
-  ctr: z.object({ verdict: z.enum(['below', 'normal', 'not_enough_data', 'not_applicable']), expected: z.number().nullable(), observedUpper: z.number().nullable() }),
-  levers: z.array(z.enum(['title', 'content', 'internal_links', 'consolidate', 'new_page'])),
-  target: planPage.nullable(),
-  parent: planPage.nullable(),
-  consolidation: z.array(z.object({ url: z.string(), redundancy: z.enum(['redundant', 'distinct']), action: z.enum(['merge_into_target', 'separate_needs']) })),
-  linkFrom: z.array(planPage),
-  existingAnchors: z.array(z.string()),
-  pages: z.array(planPage),
-  notJudged: z.number(),
-  siteReadAt: z.string(),
-  recheckAfterDays: z.number().nullable(),
-  dataWarnings: z.array(z.enum(['impressions_overcounted', 'num100_change'])),
-  written: z
-    .object({
-      title: z.string().optional(),
-      description: z.string().optional(),
-      sections: z.array(z.object({ heading: z.string(), covers: z.string() })).optional(),
-      links: z.array(z.object({ fromUrl: z.string(), anchor: z.string(), sentence: z.string() })).optional(),
-      newPage: z.object({ slug: z.string(), title: z.string() }).optional(),
-    })
-    .nullable(),
 })
 
 export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>): ToolDescriptor[] {
@@ -963,5 +916,6 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         return { engine: p.engine, siteUrl: p.siteUrl, range, siteReadAt: site.readAt.toISOString(), ...found }
       },
     },
+    ...createPlanTools(deps),
   ]
 }

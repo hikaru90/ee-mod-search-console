@@ -3,11 +3,14 @@ import type { PageErrorReport } from 'eigen-sdk/official'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { act, field, listingFailed, member, run, type Status } from '../../../../page-server'
 import { SEARCH_CONSOLE_PAGE } from '../../../../types'
+import type { SiteSource } from '../../../../plans/tools'
 
 /**
  * /m/search-console/settings: the SEO setup, out of the numbers' way. Sign in with Google (the
  * company's sign-in app) or paste the Bing Webmaster Tools key, add properties, see each property's
- * sync and ask for one. Every button is a search_console.* tool run as the signed-in member.
+ * sync and ask for one, and (admins) where a keyword plan's change goes: the Website app serving each
+ * property and whether eigenEnterprise may write to its repo (search_console.site_source). Every
+ * button is a search_console.* tool run as the signed-in member.
  */
 
 type Sites = { account: string | null; sites: Array<{ siteUrl: string; permissionLevel: string; added: boolean }> }
@@ -36,7 +39,17 @@ export const load = (async ({ locals }) => {
       run<BingSites>(ctx, 'search_console.bing_sites', {}),
     ),
   ])
-  return { admin, status, sites: google.value, sitesError: google.error, bingSites: bing.value, bingSitesError: bing.error }
+  // Site source: one answer (or the refusal, with what to do) per property.
+  const sources = await Promise.all(
+    status.properties.map(async (p) => ({
+      engine: p.engine,
+      siteUrl: p.siteUrl,
+      ...(await listed(admin, `Looking up the source of ${p.siteUrl}`, 'search_console.site_source', () =>
+        run<SiteSource>(ctx, 'search_console.site_source', { siteUrl: p.siteUrl, engine: p.engine }),
+      )),
+    })),
+  )
+  return { admin, status, sites: google.value, sitesError: google.error, bingSites: bing.value, bingSitesError: bing.error, sources: admin ? sources : [] }
 }) satisfies PageServerLoad
 
 export const actions = {
