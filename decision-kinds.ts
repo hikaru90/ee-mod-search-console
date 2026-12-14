@@ -85,7 +85,7 @@ const siteLine = (p: SitePageLine) => `- ${p.url} — ${none(p.title)}${p.h1 && 
 
 export const QUERY_COVERAGE_DEF: DecisionKindSpec<QueryCoverageInput, QueryCoverageChoice> = {
   id: 'search_console.query_coverage',
-  module: 'search-console',
+  module: 'search_console',
   title: 'Does a page answer this search, or does it need its own page?',
   instructions:
     'A company wants to know which new subpages of its website would serve what people search for on Google. Below is one search that showed the site in Google, its numbers, the pages Google sent it to — with their title, headings and opening text and what else they are found for — and the site’s other pages. Does a page the site already has answer this search, does the search call for a page of its own, or is it no topic for a page at all? Judge by what the pages are about, not by words they share with the search. A weak position (a high number) or few clicks on a page that is mainly about something else means that page does not really answer this search.',
@@ -131,7 +131,7 @@ export const SAME_PAGE_CHOICES = ['one_page', 'separate_pages'] as const satisfi
 
 export const SAME_PAGE_DEF: DecisionKindSpec<SamePageInput, SamePageChoice> = {
   id: 'search_console.same_page',
-  module: 'search-console',
+  module: 'search_console',
   title: 'Would one new page answer both searches?',
   instructions:
     'A company plans new subpages for its website from what people search on Google. Each search below calls for a page the site does not have yet. Would one page answer the new search together with the group of searches below, or does the new search need a page of its own? Google showing the same pages of the site for both is a hint that they are one topic, not proof.',
