@@ -31,9 +31,14 @@ export const SEARCH_CONSOLE_TOOL_NAMES = [
   'search_console.top_pages',
   'search_console.page_report',
   'search_console.changes',
+  'search_console.keyword_plan',
   'search_console.bing_connect',
   'search_console.bing_sites',
   'search_console.bing_disconnect',
+  'search_console.crawl_site',
+  'search_console.site_pages',
+  'search_console.site_page',
+  'search_console.suggest_subpages',
 ] as const
 
 /** The search engines a property reads from: Google Search Console or Bing Webmaster Tools. */
@@ -161,6 +166,8 @@ export type SearchConsoleStore = {
   pageSeries(propertyId: string, page: string, range: DayRange): Promise<KeyedSums[]>
   /** Query rows summed per query over the range, across pages, countries and devices (from daily_query). */
   querySums(propertyId: string, range: DayRange, filter?: { page?: string }): Promise<KeyedSums[]>
+  /** One query's rows summed per page over the range, across countries and devices (from daily_query; the query compared exactly). */
+  queryPageSums(propertyId: string, range: DayRange, query: string): Promise<KeyedSums[]>
   /** Every URL known for the property, by URL (code-point order). */
   pages(propertyId: string): Promise<PageRecord[]>
   /** The company's Bing Webmaster connection (one per company), the API key still sealed; null when none. */

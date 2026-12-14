@@ -8,6 +8,7 @@
   import RangePicker from '../../../components/range-picker.svelte'
   import { joinEngines } from '../../../joined'
   import { searchConsoleMessages } from '../../../messages'
+  import { siteMessages } from '../../../site/messages'
   import { rangeParams, type RangeChoice } from '../../../range'
   import type { load } from './+page.server'
 
@@ -19,6 +20,7 @@
   let { data }: PageProps<typeof load> = $props()
 
   const m = messageFns(searchConsoleMessages, uiLocale)
+  const site = messageFns(siteMessages, uiLocale)
 
   const when = (iso: string) => new Date(iso).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })
   const int = new Intl.NumberFormat(uiLocale(), { maximumFractionDigits: 0 })
@@ -39,6 +41,7 @@
   ] as const
 
   const settingsHref = resolve('/m/search-console/settings')
+  const siteHref = resolve('/m/search-console/site')
 
   /** This page with engine, site and range; what is not given stays as it is. */
   function href(next: { engine?: string; site?: string | null; range?: RangeChoice }): string {
@@ -84,6 +87,7 @@
     {#snippet info()}<p class="text-sm">{m.search_console_intro()}</p>{/snippet}
     {#snippet actions()}
       <RangePicker choice={data.choice} days={data.days} bounds={data.bounds} hrefFor={(range) => href({ range })} {keep} />
+      <Button href={siteHref} variant="outline" class="h-10" data-testid="seo-site-link">{site.seo_site_open()}</Button>
       <Button
         href={settingsHref}
         variant="outline"

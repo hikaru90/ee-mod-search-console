@@ -7,6 +7,8 @@ import { bindTestHost } from 'eigen-sdk/official/test-kernel'
 import { BingApiError } from './api/bing'
 import { searchConsoleManifest } from './manifest'
 import { InMemorySearchConsoleStore } from './memory-store'
+import { InMemorySiteStore } from './site/memory-store'
+import { sitePage } from './site/store-contract'
 import { createSearchConsoleTools } from './tools'
 import { SEARCH_CONSOLE_TOOL_NAMES, type PageDayRow, type QueryDayRow } from './types'
 
@@ -85,9 +87,23 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
     pageStats: async () => [],
     pageQueryStats: async () => [],
   })
+  const site = new InMemorySiteStore()
+  /** The keyword plan's engines, faked: for whom they were made, Jev answers by URL, the writer echoes what it was asked. */
+  const planCalls: string[] = []
+  const fits: Record<string, 'answers' | 'partly' | 'off_topic'> = { [A]: 'answers', [B]: 'partly' }
   const deps: SearchConsoleDeps = {
     now: () => NOW,
+    keywordPlanFor: (ctx) => {
+      planCalls.push(`engines:${ctx.principal.id}`)
+      return {
+      decideFit: async (i) => fits[i.url] ?? 'off_topic',
+      decideIntent: async () => 'know' as const,
+      decideRedundancy: async () => 'distinct' as const,
+      write: async (i) => ({ links: i.linkFrom.map((l) => ({ fromUrl: l.url, anchor: i.keyword, sentence: 's' })) }),
+      }
+    },
     store,
+    site,
     clientFor: () => noClient,
     oauth: google.oauth,
     clientForOwner: (ownerId) => ({
@@ -99,6 +115,9 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
     }),
     bingClientWithKey: bingWith,
     sealBingKey: async (apiKey) => `sealed(${apiKey})`,
+    decide: async () => {
+      throw new Error('this spec asks Jev nothing (subpages.spec.ts does)')
+    },
     bingClient: async () => {
       const c = await store.bingConnection()
       if (!c) throw new Error('Bing Webmaster Tools is not connected (search_console.bing_connect)')
@@ -108,7 +127,7 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
   const tools = createSearchConsoleTools(async () => deps)
   const runAs = (ctx: ToolContext, name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ctx, input)
   const run = (name: string, input: unknown = {}) => runAs(ANNA, name, input)
-  return { store, ids, deps, tools, run, runAs, google, sitesAsked, bingKeysTried }
+  return { store, site, ids, deps, tools, run, runAs, google, sitesAsked, bingKeysTried, planCalls }
 }
 
 const A = 'https://k.de/a'
@@ -143,12 +162,16 @@ describe('search console module definition', () => {
       'search_console.sync_now',
       'search_console.bing_connect',
       'search_console.bing_disconnect',
+      // Reading the site and asking Jev change state / cost money: logged as activity.
+      'search_console.crawl_site',
+      'search_console.suggest_subpages',
     ])
     expect(tools.filter((t) => (t.permission as { roles: string[] }).roles.length === 1).map((t) => t.name)).toEqual([
       'search_console.connect',
       'search_console.sites',
       'search_console.add_property',
       'search_console.disconnect',
+      'search_console.keyword_plan',
       'search_console.bing_connect',
       'search_console.bing_sites',
       'search_console.bing_disconnect',
@@ -193,6 +216,7 @@ describe('search console tools', () => {
           pages: 2,
           syncRequested: true,
           lastSync: { status: 'failed', startedAt: NOW.toISOString(), finishedAt: NOW.toISOString(), error: 'Search Console quota reached: x' },
+          site: { pages: 0, crawlRequested: false, lastCrawl: null },
         },
       ],
     })
@@ -265,6 +289,49 @@ describe('search console tools', () => {
     const f = await fixture()
     await seed(f.store, f.ids[0])
     await expect(f.run('search_console.page_report', { page: 'https://k.de/typo' })).rejects.toMatchObject({ code: 'data_not_found' })
+  })
+
+  /** The site inventory's last reading of A and B (their titles and text). */
+  const readSiteOf = async (f: Awaited<ReturnType<typeof fixture>>) => {
+    await f.site.beginCrawl(f.ids[0], NOW)
+    await f.site.finishCrawl(f.ids[0], [sitePage(A, { title: 'Kindred OS', h1: 'Kindred OS', mainText: 'The company OS.', fetchedAt: NOW }), sitePage(B, { title: 'Labs', h1: 'Labs', mainText: 'What our labs do.', fetchedAt: NOW })], [], NOW)
+  }
+
+  it('keyword_plan: improves the page that answers, links from the related one, reads the site inventory, Jev and the writer as the caller', async () => {
+    const f = await fixture()
+    await seed(f.store, f.ids[0])
+    await readSiteOf(f)
+    // 'labs' is shown only on B, which partly answers it; A answers it but is not shown for it yet.
+    const out = (await f.runAs(ADA, 'search_console.keyword_plan', { keyword: '  Labs ', from: '2026-11-11', to: '2026-12-08' })) as Record<string, unknown>
+    expect(out).toMatchObject({
+      siteUrl: 'sc-domain:k.de',
+      keyword: 'labs',
+      range: { from: '2026-11-11', to: '2026-12-08' },
+      intent: 'know',
+      move: 'improve_page',
+      band: 'absent',
+      levers: ['content', 'internal_links'],
+      target: { url: A, title: 'Kindred OS', fit: 'answers', keyword: null, contentRead: true },
+      linkFrom: [{ url: B, title: 'Labs', fit: 'partly', contentRead: true }],
+      consolidation: [],
+      siteReadAt: NOW.toISOString(),
+      recheckAfterDays: 56,
+      written: { links: [{ fromUrl: B, anchor: 'labs', sentence: 's' }] },
+    })
+    expect(f.planCalls).toEqual(['engines:u-ada'])
+  })
+
+  it('keyword_plan: refuses while the site has never been read', async () => {
+    const f = await fixture()
+    await seed(f.store, f.ids[0])
+    await expect(f.runAs(ADA, 'search_console.keyword_plan', { keyword: 'labs' })).rejects.toMatchObject({ code: 'not_configured', message: expect.stringMatching(/has not been read yet \(search_console.crawl_site\)/) })
+  })
+
+  it('keyword_plan: the default range ends before the days Google still revises', async () => {
+    const f = await fixture()
+    await readSiteOf(f)
+    const out = (await f.runAs(ADA, 'search_console.keyword_plan', { keyword: 'labs', days: 7 })) as { range: unknown }
+    expect(out.range).toEqual({ from: '2026-11-29', to: '2026-12-05' })
   })
 
   it('changes: by query, the last 7 days against the 7 before', async () => {
@@ -486,5 +553,41 @@ describe('search console tools: Bing', () => {
     // The Google disconnect names only Google properties.
     f.google.signIn('u-ada', 'ada@k.de')
     expect(await f.runAs(ADA, 'search_console.disconnect')).toEqual({ disconnected: true, properties: ['sc-domain:k.de'] })
+  })
+})
+
+describe('site inventory tools', () => {
+  it('crawl_site asks for a reading; the site tools refuse until the site was read, then list pages with incoming links', async () => {
+    const f = await fixture()
+    expect(await f.run('search_console.crawl_site')).toEqual({ engine: 'google', siteUrl: 'sc-domain:k.de', status: 'queued' })
+    expect(await f.site.dueCrawls(NOW)).toEqual([f.ids[0]])
+    await expect(f.run('search_console.site_pages')).rejects.toThrow(/has not been read yet .* A reading is under way/)
+    await expect(f.run('search_console.suggest_subpages')).rejects.toThrow(/has not been read yet/)
+
+    await f.site.beginCrawl(f.ids[0], NOW)
+    expect(await f.run('search_console.crawl_site')).toMatchObject({ status: 'running' })
+    await f.site.finishCrawl(
+      f.ids[0],
+      [sitePage(A, { inSearch: true, fetchedAt: NOW }), sitePage(B, { canonical: A, fetchedAt: NOW }), sitePage('https://k.de/c', { noindex: true, fetchedAt: NOW })],
+      [
+        { fromUrl: A, toUrl: B, anchor: 'B', nofollow: false, inChrome: false },
+        { fromUrl: B, toUrl: A, anchor: 'Home', nofollow: false, inChrome: true },
+        { fromUrl: A, toUrl: A, anchor: 'self', nofollow: false, inChrome: true },
+      ],
+      NOW,
+    )
+    const out = (await f.run('search_console.site_pages')) as { readAt: string; pages: Array<{ url: string; page: string; indexable: boolean; linksIn: unknown }> }
+    expect(out.readAt).toBe(NOW.toISOString())
+    expect(out.pages.map((p) => [p.url, p.page, p.indexable, p.linksIn])).toEqual([
+      [A, A, true, { content: 0, chrome: 1 }],
+      [B, A, false, { content: 1, chrome: 0 }],
+      ['https://k.de/c', 'https://k.de/c', false, { content: 0, chrome: 0 }],
+    ])
+    expect(((await f.run('search_console.site_pages', { indexableOnly: true })) as { pages: unknown[] }).pages).toHaveLength(1)
+    const one = (await f.run('search_console.site_page', { url: A })) as { page: { mainText: string }; linksOut: unknown[]; linksIn: unknown[] }
+    expect(one.page.mainText).toBe('Some words here')
+    expect(one.linksOut).toHaveLength(2)
+    expect(one.linksIn).toEqual([{ fromUrl: B, toUrl: A, anchor: 'Home', nofollow: false, inChrome: true }])
+    await expect(f.run('search_console.site_page', { url: 'https://k.de/x' })).rejects.toThrow(/not in the site inventory/)
   })
 })

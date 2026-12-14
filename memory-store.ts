@@ -122,6 +122,10 @@ export class InMemorySearchConsoleStore implements SearchConsoleStore {
     const rows = this.rowsIn(this.queryRows, propertyId, range).filter((r) => filter?.page === undefined || r.page === filter.page)
     return this.sumBy(rows, (r) => r.query)
   }
+  async queryPageSums(propertyId: string, range: DayRange, query: string) {
+    const rows = this.rowsIn(this.queryRows, propertyId, range).filter((r) => r.query === query)
+    return this.sumBy(rows, (r) => r.page)
+  }
   async pages(propertyId: string) {
     return [...(this.pageIndex.get(propertyId)?.values() ?? [])].map((r) => ({ ...r })).sort((a, b) => cmp(a.url, b.url))
   }

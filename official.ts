@@ -4,10 +4,11 @@
 // the host OAuth service (oauthOf(ctx)); the Bing API key is sealed by the host (secretsOf(ctx)). It imports only the SDK. Display name: SEO. Its page /m/search-console is routes/, a client of its tools.
 // start() arms the sync tick (every minute, outside any request): while the module is on, every due
 // property syncs in the background (sync/schedule.ts: never synced, asked for by sync_now, or the
-// daily run). stop() clears it.
+// daily run), and every site reading search_console.crawl_site asked for. stop() clears it.
 import { defineOfficialModule, type OfficialModuleContext } from 'eigen-sdk/official'
 import { bindSearchConsole, searchConsoleDeps } from './live'
 import { searchConsoleManifest } from './manifest'
+import { runDueCrawls } from './site/crawl'
 import { runDueSyncs } from './sync/schedule'
 import { createSearchConsoleTools } from './tools'
 import { SEARCH_CONSOLE_MODULE_ID, SYNC_TICK_MS } from './types'
@@ -24,9 +25,15 @@ function stop(): void {
 export async function searchConsoleTick(ctx: Pick<OfficialModuleContext, 'activations'>): Promise<void> {
   if (running || !(await ctx.activations.get(SEARCH_CONSOLE_MODULE_ID))) return
   running = (async () => {
-    for (const o of await runDueSyncs(await searchConsoleDeps())) {
+    const d = await searchConsoleDeps()
+    for (const o of await runDueSyncs(d)) {
       if (o.status === 'failed') console.error('[search-console] sync failed (recorded on the property; tried again tomorrow or on sync_now)', o)
       else if (o.status === 'synced') console.info('[search-console] synced', { propertyId: o.propertyId, window: o.window, days: o.days })
+    }
+    // Site readings only when asked (search_console.crawl_site), never on a schedule.
+    for (const o of await runDueCrawls({ now: d.now, store: d.store, site: d.site, fetch: (input, init) => fetch(input, init) })) {
+      if (o.status === 'failed') console.error('[search-console] site reading failed (recorded; read again with crawl_site)', o)
+      else if (o.status === 'read') console.info('[search-console] site read', o)
     }
   })()
   try {

@@ -117,6 +117,9 @@ export function describeSearchConsoleStore(name: string, fresh: () => Promise<Se
         { key: 'labs', clicks: 4, impressions: 40, positionWeight: 80 },
       ])
       expect(await s.querySums(p.id, all, { page: B })).toEqual([{ key: 'labs', clicks: 4, impressions: 40, positionWeight: 80 }])
+      // One query per page, across countries; another query is not counted.
+      expect(await s.queryPageSums(p.id, all, 'kindred')).toEqual([{ key: A, clicks: 9, impressions: 90, positionWeight: 240 + 20 + 90 }])
+      expect(await s.queryPageSums(p.id, all, 'Kindred')).toEqual([])
       expect(await s.pageSeries(p.id, A, all)).toEqual([
         { key: '2026-12-03', clicks: 1, impressions: 10, positionWeight: 90 },
         { key: '2026-12-05', clicks: 10, impressions: 100, positionWeight: 500 },

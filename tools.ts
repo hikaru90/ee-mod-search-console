@@ -6,12 +6,18 @@ import {
   oauthErrorCode,
   toolRefusal,
   type AnyToolErrorCode,
+  type DecisionKindSpec,
+  type ModuleDecisions,
   type ModuleOAuthClient,
   type OAuthErrorCode,
   type ToolContext,
   type ToolDescriptor,
 } from 'eigen-sdk/official'
 import { BingApiError } from './api/bing'
+import { suggestSubpages } from './subpages'
+import { CRAWL_STALE_MS, indexable, pageKey, type SitePage, type SiteStore } from './site/types'
+import { keywordPlan, type KeywordPlanDeps } from './keyword-plan/plan'
+import { fromSiteInventory } from './keyword-plan/site-read'
 import { connectionIdOf, connectionOf } from './connection'
 import { changesBetween, finalize, type Metrics } from './metrics'
 import { addDays, assertDay } from './sync/days'
@@ -19,6 +25,7 @@ import { lastCompleteDay } from './sync/window'
 import {
   SEARCH_CONSOLE_MODULE_ID,
   SEARCH_CONSOLE_SETTINGS_PAGE,
+  REPULL_DAYS,
   SEARCH_ENGINES,
   SYNC_STALE_MS,
   type DayRange,
@@ -49,6 +56,8 @@ import {
 export type SearchConsoleOAuth = Pick<ModuleOAuthClient, 'providers' | 'start' | 'grant' | 'disconnect'>
 
 export type SearchConsoleDeps = SyncDeps & {
+  /** The site inventory (site/): what is on the site's pages, read on request. */
+  site: SiteStore
   oauth: SearchConsoleOAuth
   /** The API client reading as this member's Google grant (for sites; the sync uses clientFor). */
   clientForOwner: (ownerId: string) => SearchConsoleClient
@@ -56,6 +65,10 @@ export type SearchConsoleDeps = SyncDeps & {
   bingClientWithKey: (apiKey: string) => BingClient
   /** Seals the Bing API key for the module's table (host ctx.secrets); the plain key is never stored. */
   sealBingKey: (apiKey: string) => Promise<string>
+  /** One Jev decision of this module's kinds (decision-kinds.ts), billed to `requestedBy` (host ctx.decisions). */
+  decide: ModuleDecisions['decide']
+  /** search_console.keyword_plan's engines as the calling person: Jev's kinds and the writer (keyword-plan/plan.ts). */
+  keywordPlanFor: (ctx: ToolContext) => Omit<KeywordPlanDeps, 'store' | 'site'>
 }
 
 const ROLES = { roles: ['admin', 'member'] }
@@ -183,6 +196,14 @@ const statusOutput = z.object({
       lastSync: z
         .object({ status: z.enum(['running', 'ok', 'failed']), startedAt: z.string(), finishedAt: z.string().nullable(), error: z.string().nullable() })
         .nullable(),
+      /** The site inventory: pages read in the last reading, whether one is asked for, the last reading. */
+      site: z.object({
+        pages: z.number(),
+        crawlRequested: z.boolean(),
+        lastCrawl: z
+          .object({ status: z.enum(['running', 'ok', 'failed']), startedAt: z.string(), finishedAt: z.string().nullable(), error: z.string().nullable() })
+          .nullable(),
+      }),
     }),
   ),
 })
@@ -307,10 +328,174 @@ const changesOutput = z.object({
   fell: z.array(changeRow),
 })
 
+// ---- site inventory ------------------------------------------------------------------------------
+
+const crawlSiteInput = z.object({ siteUrl: siteUrlInput, engine: engineInput }).strict()
+const crawlSiteOutput = z.object({ engine: engineOut, siteUrl: z.string(), status: z.enum(['queued', 'running']) })
+const sitePagesInput = z
+  .object({
+    siteUrl: siteUrlInput,
+    engine: engineInput,
+    indexableOnly: z.boolean().default(false).describe('Only pages Google may show: read, 2xx, not noindex, their own canonical.'),
+  })
+  .strict()
+const sitePageRow = z.object({
+  url: z.string(),
+  /** The page this URL stands for: its canonical, else where it ended up, else as listed. */
+  page: z.string(),
+  finalUrl: z.string().nullable(),
+  statusCode: z.number().nullable(),
+  canonical: z.string().nullable(),
+  noindex: z.boolean(),
+  indexable: z.boolean(),
+  lang: z.string().nullable(),
+  title: z.string().nullable(),
+  metaDescription: z.string().nullable(),
+  h1: z.string().nullable(),
+  h2s: z.array(z.string()),
+  wordCount: z.number(),
+  inSitemap: z.boolean(),
+  inSearch: z.boolean(),
+  /** Internal links to this URL from other pages (in the content / in nav, header or footer). */
+  linksIn: z.object({ content: z.number(), chrome: z.number() }),
+  error: z.string().nullable(),
+  fetchedAt: z.string(),
+})
+const sitePagesOutput = z.object({ engine: engineOut, siteUrl: z.string(), readAt: z.string().nullable(), pages: z.array(sitePageRow) })
+const sitePageInput = z.object({ siteUrl: siteUrlInput, engine: engineInput, url: z.string().min(1).describe('The page URL as search_console.site_pages lists it.') }).strict()
+const linkRow = z.object({ fromUrl: z.string(), toUrl: z.string(), anchor: z.string(), nofollow: z.boolean(), inChrome: z.boolean() })
+const sitePageOutput = z.object({
+  engine: engineOut,
+  siteUrl: z.string(),
+  page: sitePageRow.extend({ mainText: z.string() }),
+  linksOut: z.array(linkRow),
+  linksIn: z.array(linkRow),
+})
+
+/** A page row for the tools; `linksIn` counts links from OTHER pages. */
+function sitePageOut(p: SitePage, links: { fromUrl: string; toUrl: string; inChrome: boolean }[]) {
+  const here = new Set([p.url, p.finalUrl].filter((u): u is string => u !== null))
+  const incoming = links.filter((l) => here.has(l.toUrl) && !here.has(l.fromUrl))
+  return {
+    url: p.url,
+    page: pageKey(p),
+    finalUrl: p.finalUrl,
+    statusCode: p.statusCode,
+    canonical: p.canonical,
+    noindex: p.noindex,
+    indexable: indexable(p),
+    lang: p.lang,
+    title: p.title,
+    metaDescription: p.metaDescription,
+    h1: p.h1,
+    h2s: p.h2s,
+    wordCount: p.wordCount,
+    inSitemap: p.inSitemap,
+    inSearch: p.inSearch,
+    linksIn: { content: incoming.filter((l) => !l.inChrome).length, chrome: incoming.filter((l) => l.inChrome).length },
+    error: p.error,
+    fetchedAt: p.fetchedAt.toISOString(),
+  }
+}
+
+/** The pages of the last successful reading; refuses while the site has never been read. */
+async function readSite(d: SearchConsoleDeps, p: SearchConsoleProperty): Promise<{ readAt: Date; pages: SitePage[] }> {
+  const crawl = await d.site.crawl(p.id)
+  const pages = await d.site.pages(p.id)
+  if (pages.length === 0) {
+    const why = crawl.last?.status === 'failed' ? ` The last reading failed: ${crawl.last.error}` : crawl.last?.status === 'running' || crawl.requestedAt ? ' A reading is under way.' : ''
+    throw toolRefusal('not_configured', `The site of ${p.siteUrl} has not been read yet (search_console.crawl_site).${why}`)
+  }
+  return { readAt: pages.reduce((a, x) => (x.fetchedAt > a ? x.fetchedAt : a), pages[0].fetchedAt), pages }
+}
+
+// ---- suggest_subpages ----------------------------------------------------------------------------
+
+const suggestSubpagesInput = z
+  .object({
+    siteUrl: siteUrlInput,
+    engine: engineInput,
+    ...rangeInput,
+    days: z.number().int().min(1).max(500).default(90).describe('The last N days ending on Google’s yesterday (when from/to are not given).'),
+    limit: z.number().int().min(1).max(50).default(20).describe('How many queries Jev judges (most impressions first): one decision each, plus one per group while grouping.'),
+    minImpressions: z.number().int().min(1).default(10).describe('Only queries shown at least this often in the range.'),
+  })
+  .strict()
+const suggestionRow = metricsSchema.extend({
+  path: z.string(),
+  parentPage: z.string(),
+  leadQuery: z.string(),
+  queries: z.array(queryRow),
+})
+const suggestSubpagesOutput = z.object({
+  engine: engineOut,
+  siteUrl: z.string(),
+  range: rangeSchema,
+  /** When the site inventory the judgement read was taken. */
+  siteReadAt: z.string(),
+  considered: z.number(),
+  suggestions: z.array(suggestionRow),
+  answered: z.array(z.object({ query: z.string(), landsOn: z.string().nullable() })),
+  notATopic: z.array(z.string()),
+  undecided: z.array(z.string()),
+})
+
 const bingSitesOut = (sites: { siteUrl: string; verified: boolean }[], added: Set<string>) =>
   [...sites]
     .sort((a, b) => (a.siteUrl < b.siteUrl ? -1 : a.siteUrl > b.siteUrl ? 1 : 0))
     .map((s) => ({ siteUrl: s.siteUrl, verified: s.verified, added: added.has(s.siteUrl) }))
+
+// ---- keyword_plan --------------------------------------------------------------------------------
+
+const keywordPlanInput = z.object({
+  keyword: z.string().trim().min(1).max(200).describe('The search term to rank better for, as people type it into Google.'),
+  siteUrl: siteUrlInput,
+  engine: engineInput,
+  ...rangeInput,
+  days: z.number().int().min(1).max(500).default(90).describe('The last N days ending on Google’s yesterday (when from/to are not given).'),
+})
+
+const planPage = z.object({
+  url: z.string(),
+  title: z.string().nullable(),
+  fit: z.enum(['answers', 'partly', 'off_topic']),
+  keyword: metricsSchema.nullable(),
+  share: z.number(),
+  contentRead: z.boolean(),
+})
+
+const keywordPlanOutput = z.object({
+  engine: z.enum(SEARCH_ENGINES),
+  siteUrl: z.string(),
+  keyword: z.string(),
+  range: rangeSchema,
+  intent: z.enum(['brand', 'know', 'do', 'visit', 'other_website']),
+  total: metricsSchema,
+  move: z.enum(['improve_page', 'add_section', 'new_page', 'not_worth_it']),
+  reason: z.enum(['other_website', 'already_top']).nullable(),
+  band: z.enum(['top3', 'page1', 'page2', 'deep', 'absent']),
+  ctr: z.object({ verdict: z.enum(['below', 'normal', 'not_enough_data', 'not_applicable']), expected: z.number().nullable(), observedUpper: z.number().nullable() }),
+  levers: z.array(z.enum(['title', 'content', 'internal_links', 'consolidate', 'new_page'])),
+  target: planPage.nullable(),
+  parent: planPage.nullable(),
+  consolidation: z.array(z.object({ url: z.string(), redundancy: z.enum(['redundant', 'distinct']), action: z.enum(['merge_into_target', 'separate_needs']) })),
+  linkFrom: z.array(planPage),
+  existingAnchors: z.array(z.string()),
+  pages: z.array(planPage),
+  notJudged: z.number(),
+  siteReadAt: z.string(),
+  recheckAfterDays: z.number().nullable(),
+  dataWarnings: z.array(z.enum(['impressions_overcounted', 'num100_change'])),
+  written: z
+    .object({
+      title: z.string().optional(),
+      description: z.string().optional(),
+      sections: z.array(z.object({ heading: z.string(), covers: z.string() })).optional(),
+      links: z.array(z.object({ fromUrl: z.string(), anchor: z.string(), sentence: z.string() })).optional(),
+      newPage: z.object({ slug: z.string(), title: z.string() }).optional(),
+    })
+    .nullable(),
+})
 
 export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>): ToolDescriptor[] {
   return [
@@ -338,6 +523,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
             props.map(async (p) => {
               const c = connectionOf(p.connectionId)
               const grant = c.provider === 'google' ? await d.oauth.grant(c.ownerId, 'google') : null
+              const [crawl, sitePages] = await Promise.all([d.site.crawl(p.id), d.site.pages(p.id)])
               return {
                 engine: p.engine,
                 siteUrl: p.siteUrl,
@@ -356,6 +542,11 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
                       error: p.lastSync.error,
                     }
                   : null,
+                site: {
+                  pages: sitePages.length,
+                  crawlRequested: crawl.requestedAt !== null,
+                  lastCrawl: crawl.last ? { ...crawl.last, startedAt: crawl.last.startedAt.toISOString(), finishedAt: crawl.last.finishedAt?.toISOString() ?? null } : null,
+                },
               }
             }),
           ),
@@ -593,6 +784,32 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       },
     },
     {
+      name: 'search_console.keyword_plan',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary:
+        'What to change on the website to rank better for ONE keyword. Reads the keyword’s stored numbers per page and week (default the last 90 complete days, leaving out the days Google still revises), the site’s own CTR per position and our pages’ titles, headings, text and existing content links (the site’s last reading); the decision model says what the search wants, which pages answer it and whether two competing pages are redundant. Then the move: improve the best-placed page that answers it; add the missing section to a page that partly answers and is already shown (≤ position 20); or a new page under its closest related page; not_worth_it when the search is for another website or the page is top 3 with a normal CTR. Levers: title + description (only when the CTR is clearly below what the position gives, 95 % bound, enough data, never for brand searches), content sections, internal links from up to 5 related pages that do not link to it yet, consolidate (merge a redundant page with a 301, or separate distinct ones — only when both hold ≥20 % of the keyword and really compete). The wording is written for each. Says when to judge the change again and warns about known faults in Google’s data. Refused while the site has never been read (search_console.crawl_site). Changes nothing: apply with website.update_page / website.create_page. Costs up to ~40 decisions (fractions of a cent) and one model call.',
+      auditClass: 'read',
+      inputSchema: keywordPlanInput,
+      outputSchema: keywordPlanOutput,
+      permission: ADMIN,
+      handler: async (ctx, input) => {
+        const i = keywordPlanInput.parse(input)
+        const d = await deps()
+        const p = await propertyOf(d, i.siteUrl, i.engine)
+        // Google still revises its newest days (REPULL_DAYS): a default range ends before them.
+        const range = i.from !== undefined || i.to !== undefined ? rangeOf(d, i) : (() => {
+          const to = addDays(lastCompleteDay(d.now()), -REPULL_DAYS)
+          return { from: addDays(to, -(i.days - 1)), to }
+        })()
+        // No plan without the pages' content: a site never read is refused (readSite), as the other site tools do.
+        const { pages } = await readSite(d, p)
+        const site = fromSiteInventory(pages, await d.site.links(p.id))
+        if (!site) throw new Error(`search_console.keyword_plan: the reading of ${p.siteUrl} has no pages`)
+        const plan = await keywordPlan({ store: d.store, ...d.keywordPlanFor(ctx), site: async () => site }, p, range, i.keyword)
+        return { engine: p.engine, siteUrl: p.siteUrl, ...plan }
+      },
+    },
+    {
       name: 'search_console.bing_connect',
       module: SEARCH_CONSOLE_MODULE_ID,
       summary:
@@ -648,6 +865,102 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const disconnected = await d.store.deleteBingConnection()
         const properties = (await d.store.properties()).filter((p) => p.engine === 'bing').map((p) => p.siteUrl)
         return { disconnected, properties }
+      },
+    },
+    {
+      name: 'search_console.crawl_site',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary:
+        'Read the property’s website into the site inventory, in the background within about a minute (never on a schedule): every page the site’s sitemaps list (robots.txt Sitemap: lines, else /sitemap.xml) plus every URL Google reported, each fetched once (redirects followed). Per page it keeps the title, meta description, canonical, noindex, language, H1, H2s, main text and word count, and every internal link with its anchor text. The reading replaces the last one; a failed one keeps the last. Follow it with search_console.status (site.lastCrawl), then search_console.site_pages. Per property: queued, or running (a reading is under way).',
+      auditClass: 'mutate',
+      approvalRisk: 'internal',
+      activity: (input: { siteUrl?: string }) => `Asked to read the website${input.siteUrl ? ` of ${input.siteUrl}` : ''}`,
+      inputSchema: crawlSiteInput,
+      outputSchema: crawlSiteOutput,
+      permission: ROLES,
+      handler: async (_ctx, input) => {
+        const d = await deps()
+        const i = crawlSiteInput.parse(input)
+        const p = await propertyOf(d, i.siteUrl, i.engine)
+        const at = d.now()
+        const before = await d.site.crawl(p.id)
+        await d.site.requestCrawl(p.id, at)
+        const running = before.last?.status === 'running' && at.getTime() - before.last.startedAt.getTime() < CRAWL_STALE_MS
+        return { engine: p.engine, siteUrl: p.siteUrl, status: running ? ('running' as const) : ('queued' as const) }
+      },
+    },
+    {
+      name: 'search_console.site_pages',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary:
+        'The site inventory (from the last search_console.crawl_site): every page URL with what is on it — title, meta description, H1, H2s, word count, language, canonical, noindex, whether Google may show it (indexable), whether the sitemap lists it and Google reported it, the internal links to it from other pages (in the content / in nav, header or footer; 0 + 0 = an orphan page) and when it was read. `page` = the page the URL stands for (its canonical): two URLs with one canonical are one page. The main text is in search_console.site_page.',
+      auditClass: 'read',
+      inputSchema: sitePagesInput,
+      outputSchema: sitePagesOutput,
+      permission: ROLES,
+      handler: async (_ctx, input) => {
+        const d = await deps()
+        const i = sitePagesInput.parse(input)
+        const p = await propertyOf(d, i.siteUrl, i.engine)
+        const { readAt, pages } = await readSite(d, p)
+        const links = await d.site.links(p.id)
+        return {
+          engine: p.engine,
+          siteUrl: p.siteUrl,
+          readAt: readAt.toISOString(),
+          pages: pages.filter((x) => !i.indexableOnly || indexable(x)).map((x) => sitePageOut(x, links)),
+        }
+      },
+    },
+    {
+      name: 'search_console.site_page',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary:
+        'One page of the site inventory: everything search_console.site_pages shows plus its main text (main/article, without nav, header, footer), the internal links on it (linksOut) and the links to it from other pages (linksIn), each with its anchor text, nofollow and whether it sits in nav/header/footer.',
+      auditClass: 'read',
+      inputSchema: sitePageInput,
+      outputSchema: sitePageOutput,
+      permission: ROLES,
+      handler: async (_ctx, input) => {
+        const d = await deps()
+        const i = sitePageInput.parse(input)
+        const p = await propertyOf(d, i.siteUrl, i.engine)
+        await readSite(d, p)
+        const page = await d.site.page(p.id, i.url)
+        if (!page) throw toolRefusal('data_not_found', `${i.url} is not in the site inventory of ${p.siteUrl} (search_console.site_pages lists it).`)
+        const links = await d.site.links(p.id)
+        const here = new Set([page.url, page.finalUrl].filter((u): u is string => u !== null))
+        return {
+          engine: p.engine,
+          siteUrl: p.siteUrl,
+          page: { ...sitePageOut(page, links), mainText: page.mainText },
+          linksOut: links.filter((l) => l.fromUrl === page.url),
+          linksIn: links.filter((l) => here.has(l.toUrl) && !here.has(l.fromUrl)),
+        }
+      },
+    },
+    {
+      name: 'search_console.suggest_subpages',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary:
+        'Which new subpages the site’s search queries call for, on demand (never on the daily sync). Needs the site read first (search_console.crawl_site): the judgement reads what is on the pages. Takes the queries with most impressions in the range (default: the last 90 days, the 20 queries shown at least 10 times) and asks the decision model (Jev, no LLM) per query — showing it the pages Google sent the query to (title, headings, opening text, what else they are found for) and the site’s other pages — does a page the site has answer it, does it need a page of its own, or is it no topic for a page (the company’s name, navigational, too vague, unrelated)? The ones needing a page are grouped by Jev (would one page answer both searches? it also sees which pages Google shows for both). URLs are merged per canonical page. Per suggestion: a proposed path (the page its queries land on most + the main query as a slug; a starting point to rename), that parent page, the queries with clicks, impressions, CTR and position, and their totals. Also lists the queries already answered (and where they land), the ones that are no topic, and any Jev left undecided. Creates nothing; costs one Jev call per query plus one per group while grouping.',
+      auditClass: 'mutate',
+      activity: (_input: unknown, output: unknown) => {
+        const n = (output as { suggestions?: unknown[] } | undefined)?.suggestions?.length ?? 0
+        return `Looked for subpages the search queries call for: ${n} suggestion${n === 1 ? '' : 's'}`
+      },
+      inputSchema: suggestSubpagesInput,
+      outputSchema: suggestSubpagesOutput,
+      permission: ROLES,
+      handler: async (ctx, input) => {
+        const d = await deps()
+        const i = suggestSubpagesInput.parse(input)
+        const p = await propertyOf(d, i.siteUrl, i.engine)
+        const range = rangeOf(d, i)
+        const site = await readSite(d, p)
+        const requestedBy = ctx.principal.id
+        const found = await suggestSubpages(d.store, p, site.pages, range, { limit: i.limit, minImpressions: i.minImpressions }, <I, C extends string>(kind: DecisionKindSpec<I, C>, x: I) => d.decide(kind, x, { requestedBy }))
+        return { engine: p.engine, siteUrl: p.siteUrl, range, siteReadAt: site.readAt.toISOString(), ...found }
       },
     },
   ]

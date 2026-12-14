@@ -213,6 +213,16 @@ export class PgSearchConsoleStore implements SearchConsoleStore {
     `.then((rows) => rows.map((r) => ({ ...r })))
   }
 
+  async queryPageSums(propertyId: string, range: DayRange, query: string) {
+    return this.sql<KeyedSums[]>`
+      SELECT p.url AS key, sum(d.clicks)::float8 AS clicks, sum(d.impressions)::float8 AS impressions,
+        sum(d.position * d.impressions)::float8 AS "positionWeight"
+      FROM daily_query d JOIN page p ON p.id = d.page_id
+      WHERE d.property_id = ${propertyId} AND d.query = ${query} AND d.day BETWEEN ${range.from}::date AND ${range.to}::date
+      GROUP BY p.url
+    `.then((rows) => rows.map((r) => ({ ...r })))
+  }
+
   async pages(propertyId: string): Promise<PageRecord[]> {
     const rows = await this.sql<{ url: string; first_seen: string; website_page_id: string | null }[]>`
       SELECT url, first_seen::text, website_page_id FROM page WHERE property_id = ${propertyId} ORDER BY url COLLATE "C"
