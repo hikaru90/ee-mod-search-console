@@ -4,16 +4,18 @@ import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { act, field, listingFailed, member, run, type Status } from '../../../../page-server'
 import { SEARCH_CONSOLE_PAGE } from '../../../../types'
 import type { SiteSource } from '../../../../plans/tools'
-import type { DfsStatus } from '../../../../dataforseo/tools'
+import type { DfsPrices, DfsStatus } from '../../../../dataforseo/tools'
 import { GEO_ENGINES } from '../../../../dataforseo/types'
 
 /**
  * /m/search-console/settings: the SEO setup, out of the numbers' way. Sign in with Google (the
  * company's sign-in app) or paste the Bing Webmaster Tools key, add properties, see each property's
  * sync and ask for one, and (admins) where a keyword plan's change goes: the Website app serving each
- * property and whether eigenEnterprise may write to its repo (search_console.site_source), and the
- * company's DataForSEO account with its spending limit and settings (search_console.dataforseo_*). Every
- * button is a search_console.* tool run as the signed-in member.
+ * property and whether eigenEnterprise may write to its repo (search_console.site_source), and how the
+ * company reaches DataForSEO (eigenEnterprise's data account billed from the credit, or its own login)
+ * with its spending limit and settings (search_console.dataforseo_*; the price of eigenEnterprise's data
+ * account and the month's estimates from search_console.dataforseo_prices). Every button is a
+ * search_console.* tool run as the signed-in member.
  */
 
 type Sites = { account: string | null; sites: Array<{ siteUrl: string; permissionLevel: string; added: boolean }> }
@@ -52,7 +54,20 @@ export const load = (async ({ locals }) => {
       )),
     })),
   )
-  return { admin, status, dfs, sites: google.value, sitesError: google.error, bingSites: bing.value, bingSitesError: bing.error, sources: admin ? sources : [] }
+  // DataForSEO's prices and whether eigenEnterprise's data account is available (asks the Cloud; admins choose).
+  const prices = await listed(admin, 'Reading the DataForSEO prices', 'search_console.dataforseo_prices', () => run<DfsPrices>(ctx, 'search_console.dataforseo_prices', {}))
+  return {
+    admin,
+    status,
+    dfs,
+    prices: prices.value,
+    pricesError: prices.error,
+    sites: google.value,
+    sitesError: google.error,
+    bingSites: bing.value,
+    bingSitesError: bing.error,
+    sources: admin ? sources : [],
+  }
 }) satisfies PageServerLoad
 
 export const actions = {
@@ -108,21 +123,34 @@ export const actions = {
     const out = await act<{ balanceUsd: number | null }>('dfsConnect', 'Connecting DataForSEO', 'search_console.dataforseo_connect', { login: field(form, 'login'), password: field(form, 'password') }, ctx)
     return out.ok ? { action: 'dfsConnect' as const, ok: true as const, balanceUsd: out.value.balanceUsd } : out.failure
   },
-  /** search_console.dataforseo_disconnect: the sealed login goes; everything stored stays. */
+  /** search_console.dataforseo_use_managed: eigenEnterprise's data account, billed from the credit, with the confirmed monthly limit (EUR). */
+  dfsUseManaged: async ({ locals, request }) => {
+    const { ctx } = await member(locals)
+    const limit = field(await request.formData(), 'monthlyLimitEur').trim()
+    const input = limit === '' ? {} : { monthlyLimitEur: Number(limit.replace(',', '.')) }
+    const out = await act('dfsUseManaged', 'Switching to eigenEnterprise’s data account', 'search_console.dataforseo_use_managed', input, ctx)
+    return out.ok ? { action: 'dfsUseManaged' as const, ok: true as const } : out.failure
+  },
+  /** search_console.dataforseo_disconnect: either mode ends (the sealed login goes, or the credit is no longer billed); everything stored stays. */
   dfsDisconnect: async ({ locals }) => {
     const { ctx } = await member(locals)
     const out = await act('dfsDisconnect', 'Disconnecting DataForSEO', 'search_console.dataforseo_disconnect', {}, ctx)
     return out.ok ? { action: 'dfsDisconnect' as const, ok: true as const } : out.failure
   },
-  /** search_console.dataforseo_settings_set: the whole form (an empty field clears it). */
+  /** search_console.dataforseo_settings_set: the whole form (an empty field clears it); the form carries the limit of the connection's mode only, so the other one stays. */
   dfsSettings: async ({ locals, request }) => {
     const { ctx } = await member(locals)
     const form = await request.formData()
     const text = (name: string): string | null => field(form, name).trim() || null
-    const limit = text('monthlyLimitUsd')
+    const amount = (name: string): Record<string, number | null> => {
+      if (!form.has(name)) return {}
+      const v = text(name)
+      return { [name]: v === null ? null : Number(v.replace(',', '.')) }
+    }
     const location = text('locationCode')
     const input = {
-      monthlyLimitUsd: limit === null ? null : Number(limit.replace(',', '.')),
+      ...amount('monthlyLimitUsd'),
+      ...amount('monthlyLimitEur'),
       targetDomain: text('targetDomain'),
       locationCode: location === null ? null : Number(location),
       languageCode: text('languageCode'),

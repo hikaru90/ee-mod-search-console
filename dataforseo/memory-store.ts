@@ -21,6 +21,7 @@ import {
   type ResearchRow,
   type RunRecord,
   type SerpTaskRow,
+  type Spend,
   type SpendLine,
 } from './types'
 
@@ -33,7 +34,7 @@ export class InMemoryDfsStore implements DfsStore {
   sett: DfsSettings = { ...DEFAULT_DFS_SETTINGS }
   sched: DfsSchedule = { ranksDay: null, geoWeek: null, collectAt: null, requested: [], runningSince: null, lastRuns: {} }
   readonly raw = new Map<string, unknown>()
-  readonly spend: Array<{ endpoint: string; costUsd: number; at: Date }> = []
+  readonly spend: Array<{ endpoint: string; costUsd: number; chargedEur: number | null; at: Date }> = []
   readonly kw: KeywordRow[] = []
   readonly vol = new Map<number, MonthVolume[]>()
   readonly research: ResearchRow[] = []
@@ -88,21 +89,28 @@ export class InMemoryDfsStore implements DfsStore {
   async rawGet(hash: string) {
     return this.raw.has(hash) ? structuredClone(this.raw.get(hash)) : null
   }
-  async record(e: { hash: string | null; endpoint: string; response: unknown; costUsd: number; at: Date }) {
-    this.spend.push({ endpoint: e.endpoint, costUsd: e.costUsd, at: e.at })
+  async record(e: { hash: string | null; endpoint: string; response: unknown; costUsd: number; chargedEur: number | null; at: Date }) {
+    this.spend.push({ endpoint: e.endpoint, costUsd: e.costUsd, chargedEur: e.chargedEur, at: e.at })
     if (e.hash !== null && !this.raw.has(e.hash)) this.raw.set(e.hash, structuredClone(e.response))
   }
-  async spendSince(since: Date) {
-    return this.spend.filter((s) => s.at >= since).reduce((sum, s) => sum + s.costUsd, 0)
+  async spendSince(since: Date): Promise<Spend> {
+    const lines = this.spend.filter((s) => s.at >= since)
+    return {
+      costUsd: lines.reduce((sum, s) => sum + s.costUsd, 0),
+      ownUsd: lines.filter((s) => s.chargedEur === null).reduce((sum, s) => sum + s.costUsd, 0),
+      chargedEur: lines.reduce((sum, s) => sum + (s.chargedEur ?? 0), 0),
+    }
   }
   async spendByEndpoint(since: Date, until: Date | null): Promise<SpendLine[]> {
     const by = new Map<string, SpendLine>()
     for (const s of this.spend) {
       if (s.at < since || (until && s.at >= until)) continue
-      const l = by.get(s.endpoint) ?? { endpoint: s.endpoint, requests: 0, costUsd: 0 }
-      by.set(s.endpoint, { ...l, requests: l.requests + 1, costUsd: l.costUsd + s.costUsd })
+      const mode = s.chargedEur === null ? 'own' : 'managed'
+      const key = `${s.endpoint}|${mode}`
+      const l = by.get(key) ?? { endpoint: s.endpoint, mode, requests: 0, costUsd: 0, chargedEur: null }
+      by.set(key, { ...l, requests: l.requests + 1, costUsd: l.costUsd + s.costUsd, chargedEur: s.chargedEur === null ? null : (l.chargedEur ?? 0) + s.chargedEur })
     }
-    return [...by.values()].sort((a, b) => cmp(a.endpoint, b.endpoint))
+    return [...by.values()].sort((a, b) => cmp(a.endpoint, b.endpoint) || cmp(a.mode, b.mode))
   }
 
   async upsertKeywords(list: Array<Place & { keyword: string; metrics: KeywordMetrics | null }>, opts: { status: KeywordStatus; by: string | null; at: Date }) {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { error, fail } from '@sveltejs/kit'
-import { pageHost, toolErrorCode, type PageErrorReport, type RegistryCall } from 'eigen-sdk/official'
+import { pageHost, toolErrorCode, toolErrorDetails, type PageErrorReport, type RegistryCall } from 'eigen-sdk/official'
 import type { ModuleRequestEvent } from 'eigen-sdk/official/ui/types'
 
 /**
@@ -38,8 +38,14 @@ export async function run<T>(ctx: RegistryCall, tool: string, input: Record<stri
   return (await pageHost().run(tool, input, ctx)) as T
 }
 
+/** The refusal's reason from its details (out_of_credit, spending_limit_reached, …), so a page can offer what to do; null without one. */
+export function refusalReason(err: unknown): string | null {
+  const reason = toolErrorDetails(err)?.reason
+  return typeof reason === 'string' ? reason : null
+}
+
 const refused = (action: string, attempted: string, tool: string, input: Record<string, unknown>, err: Error) =>
-  fail(400, { action, ...pageHost().errorReport(err, { attempted, tool, input, plain: () => err.message }) })
+  fail(400, { action, reason: refusalReason(err), ...pageHost().errorReport(err, { attempted, tool, input, plain: () => err.message }) })
 
 type Done<T> = { ok: true; value: T } | { ok: false; failure: ReturnType<typeof refused> }
 

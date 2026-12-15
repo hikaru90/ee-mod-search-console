@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { toolRefusal, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
+import { toolRefusal, type HostedDataForSeo, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { normalizeKeyword } from '../keyword-plan/plan'
 import { finalize } from '../metrics'
 import { metricsSchema } from '../schemas'
@@ -8,16 +8,22 @@ import { lastCompleteDay } from '../sync/window'
 import { SEARCH_CONSOLE_MODULE_ID, type SearchConsoleProperty, type SearchConsoleStore, type Sums } from '../types'
 import { accountOf, DataForSeoError, type Credentials, type DataForSeoClient } from './api'
 import type { DfsGateway } from './gateway'
+import { refusalOf } from './managed'
+import { chargeRate, DFS_PRICES_USD, geoMonthUsd, numbersUsd, PRICES_CHECKED, PRICES_SOURCE, ranksMonthUsd, researchUsd } from './prices'
 import { research } from './research'
 import {
+  DEFAULT_MANAGED_LIMIT_EUR,
   DEFAULT_RESEARCH_IDEAS,
   DFS_JOBS,
+  DFS_MODES,
   DFS_TOOL_NAMES,
   GEO_ENGINES,
   KEYWORD_MAX_CHARS,
   KEYWORD_MAX_WORDS,
   KEYWORD_STATUSES,
+  limitOf,
   MAX_KEYWORDS_PER_CALL,
+  MAX_MONTHLY_LIMIT_EUR,
   MAX_MONTHLY_LIMIT_USD,
   MAX_QUESTIONS,
   MAX_RESEARCH_IDEAS,
@@ -34,8 +40,8 @@ import {
 /**
  * DataForSEO's registry tools in the SEO module (dataforseo/types.ts). The Keywords tab and the
  * DataForSEO part of the SEO settings are clients of exactly these, so the CLI, MCP and the agent do
- * the same. Reads are for members; connecting, settings, research (paid) and deciding which keywords
- * the company targets are for admins.
+ * the same. Reads are for members; connecting (the company's own login, or eigenEnterprise's account paid
+ * from the credit), settings, research (paid) and deciding which keywords the company targets are for admins.
  */
 
 export { DFS_TOOL_NAMES }
@@ -43,8 +49,10 @@ export { DFS_TOOL_NAMES }
 export type DfsDeps = {
   now: () => Date
   dfs: DfsStore
-  /** Every paid or cached DataForSEO request (the company's stored login; spending guard; answer cache). */
+  /** Every paid or cached DataForSEO request (the connection's mode; spending guard; answer cache). */
   gateway: DfsGateway
+  /** eigenEnterprise's DataForSEO account through the host (`hostedDataForSeoOf(ctx)`): whether it is available and at what price. */
+  hosted: () => HostedDataForSeo
   /** A client on a login not stored yet (dataforseo_connect checks it with it). */
   clientWith: (c: Credentials) => DataForSeoClient
   /** Seals the login and password for the module's table (host ctx.secrets); never stored in plaintext. */
@@ -78,9 +86,26 @@ const connectInput = z
     password: z.string().trim().min(1).describe('The DataForSEO API password (API Access; not the account password).'),
   })
   .strict()
+const useManagedInput = z
+  .object({
+    monthlyLimitEur: z
+      .number()
+      .positive()
+      .max(MAX_MONTHLY_LIMIT_EUR)
+      .optional()
+      .describe(`The most the credit may be charged for DataForSEO per month, in EUR. Default: the limit already set, else €${DEFAULT_MANAGED_LIMIT_EUR}.`),
+  })
+  .strict()
 const settingsInput = z
   .object({
-    monthlyLimitUsd: z.number().positive().max(MAX_MONTHLY_LIMIT_USD).nullable().optional().describe('The most DataForSEO may cost per month, in USD. null: nothing is sent.'),
+    monthlyLimitUsd: z.number().positive().max(MAX_MONTHLY_LIMIT_USD).nullable().optional().describe('On the company’s own DataForSEO login: the most DataForSEO may cost per month, in USD. null: nothing is sent.'),
+    monthlyLimitEur: z
+      .number()
+      .positive()
+      .max(MAX_MONTHLY_LIMIT_EUR)
+      .nullable()
+      .optional()
+      .describe('On eigenEnterprise’s data account: the most the credit may be charged for DataForSEO per month, in EUR as charged. null: nothing is sent.'),
     targetDomain: z.string().nullable().optional().describe('The domain whose ranks and AI citations count as ours (example.com, no https://); subdomains count too.'),
     locationCode: locationCode.nullable().optional(),
     languageCode: languageCode.nullable().optional(),
@@ -151,6 +176,7 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
 const settingsOut = z.object({
   monthlyLimitUsd: z.number().nullable(),
+  monthlyLimitEur: z.number().nullable(),
   targetDomain: z.string().nullable(),
   locationCode: z.number().nullable(),
   languageCode: z.string().nullable(),
@@ -162,14 +188,31 @@ const settingsOut = z.object({
   updatedAt: z.string().nullable(),
 })
 const settingsView = (s: DfsSettings) => ({ ...s, updatedAt: iso(s.updatedAt) })
-const runOut = z.object({ startedAt: z.string(), finishedAt: z.string(), ok: z.boolean(), error: z.string().nullable(), code: z.string().nullable() })
+const runOut = z.object({
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  ok: z.boolean(),
+  error: z.string().nullable(),
+  code: z.string().nullable(),
+  /** The refusal's reason: out_of_credit (buy credit, Settings → AI), spending_limit_reached, … */
+  reason: z.string().nullable(),
+})
 const statusOutput = z.object({
   connected: z.boolean(),
+  /** own: the company's DataForSEO login (USD); managed: eigenEnterprise's data account, billed from the credit (EUR); null: not connected. */
+  mode: z.enum(DFS_MODES).nullable(),
+  /** The own login (null managed: no login is stored, and no balance is read). */
   login: z.string().nullable(),
   connectedBy: z.string().nullable(),
   connectedAt: z.string().nullable(),
   settings: settingsOut,
+  /** This month on the company's own account (USD, as DataForSEO bills it). */
   monthToDateUsd: z.number(),
+  /** This month on eigenEnterprise's data account (EUR, as the credit was charged). */
+  monthToDateEur: z.number(),
+  /** Targets (their numbers refresh monthly, their ranks daily with trackRanks) and GEO questions asked weekly: what the month's estimate counts. */
+  targets: z.number(),
+  activeQuestions: z.number(),
   /** What still keeps DataForSEO from running: connect, limit, place (research), domain (ranks/GEO). */
   missing: z.array(z.enum(['connection', 'monthly_limit', 'place', 'target_domain'])),
   lastRuns: z.record(z.string(), runOut),
@@ -195,7 +238,18 @@ const keywordOut = z.object({
   /** Search Console's numbers for exactly this query over the last 28 days (null: no Google property to read). */
   google: metricsSchema.nullable(),
 })
-const researchOut = z.object({ id: z.number(), seeds: z.array(z.string()), locationCode: z.number(), languageCode: z.string(), requestedBy: z.string(), at: z.string(), found: z.number(), costUsd: z.number() })
+const researchOut = z.object({
+  id: z.number(),
+  seeds: z.array(z.string()),
+  locationCode: z.number(),
+  languageCode: z.string(),
+  requestedBy: z.string(),
+  at: z.string(),
+  found: z.number(),
+  costUsd: z.number(),
+  /** What the research took from the credit (eigenEnterprise's data account); 0 on the company's own login. */
+  chargedEur: z.number(),
+})
 const keywordsOutput = z.object({ searchConsole: z.object({ siteUrl: z.string(), from: z.string(), to: z.string() }).nullable(), keywords: z.array(keywordOut) })
 const questionOut = z.object({ id: z.number(), question: z.string(), locationCode: z.number(), languageCode: z.string(), active: z.boolean() })
 
@@ -222,7 +276,8 @@ async function placeOf(d: DfsDeps, input: { locationCode?: number; languageCode?
 }
 
 async function mustBeConnected(d: DfsDeps): Promise<void> {
-  if (!(await d.dfs.connection())) throw toolRefusal('not_configured', 'DataForSEO is not connected yet (SEO settings → DataForSEO, or search_console.dataforseo_connect).')
+  if (!(await d.dfs.connection()))
+    throw toolRefusal('not_configured', 'DataForSEO is not connected yet (SEO settings → DataForSEO, or search_console.dataforseo_use_managed / search_console.dataforseo_connect).')
 }
 
 /** A DataForSEO refusal of the stored login reads as what to do, not as a crash. */
@@ -283,7 +338,43 @@ async function keywordsView(d: DfsDeps, rows: KeywordRow[], siteUrl: string | un
   }
 }
 
-const researchView = (r: { id: number; seeds: string[]; locationCode: number; languageCode: string; requestedBy: string; at: Date; found: number; costUsd: number }) => ({ ...r, at: r.at.toISOString() })
+const researchView = (r: { id: number; seeds: string[]; locationCode: number; languageCode: string; requestedBy: string; at: Date; found: number; costUsd: number; chargedEur: number }) => ({
+  ...r,
+  at: r.at.toISOString(),
+})
+
+const availabilityOut = z.discriminatedUnion('available', [
+  z.object({ available: z.literal(true), markup: z.number(), usdToEur: z.number() }),
+  z.object({ available: z.literal(false), code: z.string(), reason: z.string() }),
+])
+const availabilityView = (a: Awaited<ReturnType<HostedDataForSeo['available']>>) =>
+  a.ok ? { available: true as const, markup: a.markup, usdToEur: a.usdToEur } : { available: false as const, code: a.code, reason: a.reason }
+
+const estimatesOut = z.object({
+  currency: z.enum(['USD', 'EUR']),
+  /** One research of 100 ideas, and at most (when the ideas leave a seed out and its numbers are fetched too). */
+  research100: z.object({ ideas: z.number(), most: z.number() }),
+  /** The numbers (volume, CPC, competition, difficulty) of 100 keywords added as targets: once now, then once a month. */
+  numbers100: z.number(),
+  /** A month of daily rank checks per target at the settings’ depth. */
+  rankPerTargetMonth: z.number(),
+  /** A month of weekly checks of one question, per AI engine. */
+  geoPerQuestionMonth: z.record(z.enum(GEO_ENGINES), z.number()),
+})
+const pricesOutput = z.object({
+  mode: z.enum(DFS_MODES).nullable(),
+  /** eigenEnterprise's data account: available (its markup on DataForSEO's price and today's USD→EUR rate), or why not. */
+  managed: availabilityOut,
+  /** DataForSEO's documented prices in USD, as checked on `checked` at `source`. */
+  pricesUsd: z.record(z.string(), z.number()),
+  checked: z.string(),
+  source: z.string(),
+  /** What things cost in the connection's mode (null: not connected, or managed while the Cloud gives no price). */
+  estimates: estimatesOut.nullable(),
+})
+export type DfsPrices = z.infer<typeof pricesOutput>
+
+const MANAGED_PRICE = 'billed from your credit at DataForSEO’s price + 20%'
 
 export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescriptor[] {
   return [
@@ -291,7 +382,7 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
       name: 'search_console.dataforseo_status',
       module: SEARCH_CONSOLE_MODULE_ID,
       summary:
-        'DataForSEO in SEO: whether the company’s DataForSEO account is connected (and by whom), its settings (monthly spending limit, target domain, default location and language, rank tracking, GEO engines), this month’s spend so far, what still keeps it from running (missing), and each background job’s last run.',
+        'DataForSEO in SEO: whether it is connected and how (mode: own = the company’s own DataForSEO login, billed by DataForSEO in USD; managed = eigenEnterprise’s data account, billed from the credit in EUR; and by whom), its settings (the monthly spending limit of each mode, target domain, default location and language, rank tracking, GEO engines), this month’s spend so far in each mode, the number of targets and active GEO questions, what still keeps it from running (missing: the limit of the connection’s mode), and each background job’s last run (with the refusal’s reason, e.g. out_of_credit).',
       auditClass: 'read',
       inputSchema: none,
       outputSchema: statusOutput,
@@ -299,20 +390,34 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
       handler: async (_ctx, input) => {
         none.parse(input)
         const d = await deps()
-        const [c, s, sched, spent] = await Promise.all([d.dfs.connection(), d.dfs.settings(), d.dfs.schedule(), d.dfs.spendSince(monthStart(d.now()))])
+        const [c, s, sched, spent, targets, questions] = await Promise.all([
+          d.dfs.connection(),
+          d.dfs.settings(),
+          d.dfs.schedule(),
+          d.dfs.spendSince(monthStart(d.now())),
+          d.dfs.keywords({ status: 'target' }),
+          d.dfs.geoQuestions(true),
+        ])
         const missing: Array<'connection' | 'monthly_limit' | 'place' | 'target_domain'> = []
         if (!c) missing.push('connection')
-        if (s.monthlyLimitUsd === null) missing.push('monthly_limit')
+        // Connected: the limit of its mode; not yet: either limit (the mode decides which one counts).
+        if (c ? limitOf(s, c.mode) === null : s.monthlyLimitUsd === null && s.monthlyLimitEur === null) missing.push('monthly_limit')
         if (s.locationCode === null || s.languageCode === null) missing.push('place')
         if (s.targetDomain === null && (s.trackRanks || s.geoEngines.length > 0)) missing.push('target_domain')
-        const lastRuns = Object.fromEntries(Object.entries(sched.lastRuns).map(([job, r]) => [job, { startedAt: r!.startedAt, finishedAt: r!.finishedAt, ok: r!.ok, error: r!.error, code: r!.code }]))
+        const lastRuns = Object.fromEntries(
+          Object.entries(sched.lastRuns).map(([job, r]) => [job, { startedAt: r!.startedAt, finishedAt: r!.finishedAt, ok: r!.ok, error: r!.error, code: r!.code, reason: r!.reason ?? null }]),
+        )
         return {
           connected: c !== null,
-          login: c?.login ?? null,
+          mode: c?.mode ?? null,
+          login: c?.mode === 'own' ? c.login : null,
           connectedBy: c?.connectedBy ?? null,
           connectedAt: iso(c?.connectedAt ?? null),
           settings: settingsView(s),
-          monthToDateUsd: round6(spent),
+          monthToDateUsd: round6(spent.ownUsd),
+          monthToDateEur: round6(spent.chargedEur),
+          targets: targets.length,
+          activeQuestions: questions.length,
           missing,
           lastRuns,
           requested: sched.requested,
@@ -323,7 +428,7 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
       name: 'search_console.dataforseo_connect',
       module: SEARCH_CONSOLE_MODULE_ID,
       summary:
-        'Connect the company’s own DataForSEO account (eigenEnterprise resells nothing; DataForSEO bills the company per request): its API login and password from app.dataforseo.com → API Access. They are checked with DataForSEO first (free; a login it refuses is refused here), then stored sealed (never in plaintext; replaces an earlier login). Returns the account balance. Nothing is sent for money until a monthly limit is set (search_console.dataforseo_settings_set).',
+        'Connect the company’s own DataForSEO account (mode own: DataForSEO bills the company per request, in USD): its API login and password from app.dataforseo.com → API Access. They are checked with DataForSEO first (free; a login it refuses is refused here), then stored sealed (never in plaintext; replaces an earlier login, and ends the use of eigenEnterprise’s data account). Returns the account balance. Nothing is sent for money until a monthly limit is set (search_console.dataforseo_settings_set monthlyLimitUsd). On self-hosted servers this is the only way; on eigenEnterprise’s hosting search_console.dataforseo_use_managed needs no account of your own.',
       auditClass: 'mutate',
       approvalRisk: 'external',
       activity: () => 'Connected DataForSEO',
@@ -335,14 +440,41 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
         const by = personOf(ctx)
         const d = await deps()
         const account = await viaDataForSeo(() => accountOf(d.clientWith(i)))
-        await d.dfs.setConnection({ login: i.login, credentialsSealed: await d.sealCredentials(i), connectedBy: by, connectedAt: d.now() })
+        await d.dfs.setConnection({ mode: 'own', login: i.login, credentialsSealed: await d.sealCredentials(i), connectedBy: by, connectedAt: d.now() })
         return { connected: true as const, login: i.login, balanceUsd: account.balanceUsd }
+      },
+    },
+    {
+      name: 'search_console.dataforseo_use_managed',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary: `Use eigenEnterprise’s data account for DataForSEO instead of a login of the company’s own (on eigenEnterprise’s hosting; mode managed): every DataForSEO request is then ${MANAGED_PRICE} (the AI markup; the same prepaid credit AI draws from, Settings → AI), amounts in EUR as charged. Asks eigenEnterprise Cloud first and refuses with its reason when it is not available (not on eigenEnterprise’s hosting, a plan without SEO, credit used up, an unpaid invoice, …). Replaces the company’s own DataForSEO login if one is stored (it is removed; search_console.dataforseo_connect brings one back). Sets the monthly limit for this mode, in EUR (monthlyLimitEur; when not given, the limit already set stays, else €${DEFAULT_MANAGED_LIMIT_EUR}): nothing more is sent once the month’s charges reach it. Estimates per action: search_console.dataforseo_prices.`,
+      auditClass: 'mutate',
+      approvalRisk: 'external',
+      activity: (_input: unknown, output: unknown) => {
+        const limit = (output as { monthlyLimitEur?: number } | undefined)?.monthlyLimitEur
+        return `Switched DataForSEO to eigenEnterprise’s data account (billed from the credit${limit === undefined ? '' : `, limit €${limit} a month`})`
+      },
+      inputSchema: useManagedInput,
+      outputSchema: z.object({ mode: z.literal('managed'), markup: z.number(), usdToEur: z.number(), monthlyLimitEur: z.number() }),
+      permission: ADMIN,
+      handler: async (ctx, input) => {
+        const i = useManagedInput.parse(input)
+        const by = personOf(ctx)
+        const d = await deps()
+        const offer = await d.hosted().available()
+        if (!offer.ok) throw refusalOf(offer)
+        const settings = await d.dfs.settings()
+        const monthlyLimitEur = i.monthlyLimitEur ?? settings.monthlyLimitEur ?? DEFAULT_MANAGED_LIMIT_EUR
+        await d.dfs.saveSettings({ ...settings, monthlyLimitEur, updatedBy: by, updatedAt: d.now() })
+        await d.dfs.setConnection({ mode: 'managed', connectedBy: by, connectedAt: d.now() })
+        return { mode: 'managed' as const, markup: offer.markup, usdToEur: offer.usdToEur, monthlyLimitEur }
       },
     },
     {
       name: 'search_console.dataforseo_disconnect',
       module: SEARCH_CONSOLE_MODULE_ID,
-      summary: 'Remove the company’s DataForSEO login: the sealed login is deleted and nothing more is sent. Keywords, numbers, ranks and AI answers already stored stay.',
+      summary:
+        'Stop using DataForSEO, in either mode: the company’s own sealed login is deleted, or eigenEnterprise’s data account is no longer used (nothing more is billed from the credit); nothing more is sent. Keywords, numbers, ranks, AI answers and spend already stored stay.',
       auditClass: 'mutate',
       approvalRisk: 'internal',
       activity: () => 'Disconnected DataForSEO',
@@ -359,7 +491,7 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
       name: 'search_console.dataforseo_settings_set',
       module: SEARCH_CONSOLE_MODULE_ID,
       summary:
-        'Change DataForSEO’s settings (only the fields given): monthlyLimitUsd (nothing is sent while it is null), targetDomain (example.com: ranks and AI citations on it count as ours), the default locationCode + languageCode for research and new keywords, trackRanks (daily Google rank of each target), rankDepth, geoEngines (weekly AI answers: chat_gpt_scraper, google_ai_overview, chat_gpt_responses) and llmResponsesModel (needed by chat_gpt_responses).',
+        'Change DataForSEO’s settings (only the fields given): monthlyLimitUsd (the company’s own login, USD) and monthlyLimitEur (eigenEnterprise’s data account, EUR as charged from the credit) — nothing is sent while the limit of the connection’s mode is null —, targetDomain (example.com: ranks and AI citations on it count as ours), the default locationCode + languageCode for research and new keywords, trackRanks (daily Google rank of each target), rankDepth, geoEngines (weekly AI answers: chat_gpt_scraper, google_ai_overview, chat_gpt_responses) and llmResponsesModel (needed by chat_gpt_responses).',
       auditClass: 'mutate',
       approvalRisk: 'internal',
       activity: () => 'Changed the DataForSEO settings',
@@ -372,6 +504,7 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
         const d = await deps()
         const next = { ...(await d.dfs.settings()) }
         if (i.monthlyLimitUsd !== undefined) next.monthlyLimitUsd = i.monthlyLimitUsd
+        if (i.monthlyLimitEur !== undefined) next.monthlyLimitEur = i.monthlyLimitEur
         if (i.targetDomain !== undefined) {
           const v = i.targetDomain === null ? null : i.targetDomain.trim().toLowerCase().replace(/\.$/, '')
           if (v !== null && !HOST.test(v)) throw toolRefusal('invalid_input', `targetDomain must be a domain like example.com (no https://, no path), got "${i.targetDomain}"`)
@@ -395,10 +528,19 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
     {
       name: 'search_console.dataforseo_spend',
       module: SEARCH_CONSOLE_MODULE_ID,
-      summary: 'What DataForSEO cost in a month (default this month), per endpoint, next to the monthly limit. Every request’s cost is recorded as DataForSEO reported it.',
+      summary:
+        'What DataForSEO cost in a month (default this month), per endpoint and mode, next to each mode’s monthly limit: on the company’s own login in USD as DataForSEO reported it (totalUsd, limitUsd), on eigenEnterprise’s data account in EUR as the credit was charged (totalEur, limitEur). mode: the connection’s mode now (null: not connected).',
       auditClass: 'read',
       inputSchema: spendInput,
-      outputSchema: z.object({ month: z.string(), totalUsd: z.number(), limitUsd: z.number().nullable(), byEndpoint: z.array(z.object({ endpoint: z.string(), requests: z.number(), costUsd: z.number() })) }),
+      outputSchema: z.object({
+        month: z.string(),
+        mode: z.enum(DFS_MODES).nullable(),
+        totalUsd: z.number(),
+        limitUsd: z.number().nullable(),
+        totalEur: z.number(),
+        limitEur: z.number().nullable(),
+        byEndpoint: z.array(z.object({ endpoint: z.string(), mode: z.enum(DFS_MODES), requests: z.number(), costUsd: z.number(), chargedEur: z.number().nullable() })),
+      }),
       permission: ROLES,
       handler: async (_ctx, input) => {
         const i = spendInput.parse(input)
@@ -410,12 +552,47 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
           since = new Date(Date.UTC(y, m - 1, 1))
           until = new Date(Date.UTC(y, m, 1))
         }
-        const lines = await d.dfs.spendByEndpoint(since, until)
+        const [lines, settings, c] = await Promise.all([d.dfs.spendByEndpoint(since, until), d.dfs.settings(), d.dfs.connection()])
         return {
           month: since.toISOString().slice(0, 7),
-          totalUsd: round6(lines.reduce((sum, l) => sum + l.costUsd, 0)),
-          limitUsd: (await d.dfs.settings()).monthlyLimitUsd,
-          byEndpoint: lines.map((l) => ({ ...l, costUsd: round6(l.costUsd) })),
+          mode: c?.mode ?? null,
+          totalUsd: round6(lines.filter((l) => l.mode === 'own').reduce((sum, l) => sum + l.costUsd, 0)),
+          limitUsd: settings.monthlyLimitUsd,
+          totalEur: round6(lines.reduce((sum, l) => sum + (l.chargedEur ?? 0), 0)),
+          limitEur: settings.monthlyLimitEur,
+          byEndpoint: lines.map((l) => ({ ...l, costUsd: round6(l.costUsd), chargedEur: l.chargedEur === null ? null : round6(l.chargedEur) })),
+        }
+      },
+    },
+    {
+      name: 'search_console.dataforseo_prices',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary: `What DataForSEO requests cost here, before they are sent: DataForSEO’s documented prices in USD (pricesUsd, checked ${PRICES_CHECKED}), whether eigenEnterprise’s data account is available for this company (managed: its markup on DataForSEO’s price and today’s USD→EUR rate, or the reason it is not, e.g. not on eigenEnterprise’s hosting), and estimates in the connection’s money (own: USD as DataForSEO bills; managed: EUR as the credit is charged, ${MANAGED_PRICE}): one research of 100 ideas, the numbers of 100 targets, a month of daily ranks per target, a month of weekly AI checks per question and engine. Asks eigenEnterprise Cloud (free).`,
+      auditClass: 'read',
+      inputSchema: none,
+      outputSchema: pricesOutput,
+      permission: ROLES,
+      handler: async (_ctx, input) => {
+        none.parse(input)
+        const d = await deps()
+        const [c, s, offer] = await Promise.all([d.dfs.connection(), d.dfs.settings(), d.hosted().available()])
+        const rate = c ? chargeRate(c.mode, offer.ok ? offer : null) : null
+        const at = (usd: number) => (rate ? round6(usd * rate.factor) : 0)
+        return {
+          mode: c?.mode ?? null,
+          managed: availabilityView(offer),
+          pricesUsd: { ...DFS_PRICES_USD },
+          checked: PRICES_CHECKED,
+          source: PRICES_SOURCE,
+          estimates: rate
+            ? {
+                currency: rate.currency,
+                research100: { ideas: at(researchUsd(100, 0).ideas), most: at(researchUsd(100, MAX_SEEDS).most) },
+                numbers100: at(numbersUsd(100)),
+                rankPerTargetMonth: at(ranksMonthUsd(1, s.rankDepth)),
+                geoPerQuestionMonth: Object.fromEntries(GEO_ENGINES.map((e) => [e, at(geoMonthUsd(1, [e]))])) as Record<(typeof GEO_ENGINES)[number], number>,
+              }
+            : null,
         }
       },
     },
@@ -443,7 +620,7 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
       name: 'search_console.keyword_research',
       module: SEARCH_CONSOLE_MODULE_ID,
       summary:
-        'Keyword research on the company’s DataForSEO account: keyword ideas around 1–20 seed terms, the biggest monthly Google search volume first, each with its volume (and the last 12 months), cost per click, competition for ads, difficulty (0–100: how hard the top 10 is) and search intent; the seeds themselves are always included. Everything found is kept as an idea (a keyword already targeted or dismissed keeps that decision). Costs about $0.02 per 100 ideas; the same research in the same month is answered from what is stored. Then decide with search_console.keywords_decide.',
+        'Keyword research on DataForSEO (the company’s own login, or eigenEnterprise’s data account billed from the credit): keyword ideas around 1–20 seed terms, the biggest monthly Google search volume first, each with its volume (and the last 12 months), cost per click, competition for ads, difficulty (0–100: how hard the top 10 is) and search intent; the seeds themselves are always included. Everything found is kept as an idea (a keyword already targeted or dismissed keeps that decision). Costs about $0.024 per 100 ideas at DataForSEO’s price (search_console.dataforseo_prices: what it costs in the connection’s money); the same research in the same month is answered from what is stored. Then decide with search_console.keywords_decide.',
       auditClass: 'mutate',
       approvalRisk: 'external',
       activity: (input: { seeds?: string[] }) => `Researched keywords around ${(input.seeds ?? []).map((s) => `“${s}”`).join(', ')}`,

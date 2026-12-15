@@ -28,18 +28,30 @@ export function describeDfsStore(name: string, fresh: () => Promise<DfsStore>): 
     it('keeps one connection: set replaces, delete removes (false the second time)', async () => {
       const s = await fresh()
       expect(await s.connection()).toBeNull()
-      await s.setConnection({ login: 'a@k.de', credentialsSealed: 'sealed-1', connectedBy: 'u1', connectedAt: AT })
-      await s.setConnection({ login: 'b@k.de', credentialsSealed: 'sealed-2', connectedBy: 'u2', connectedAt: later(1000) })
-      expect(await s.connection()).toEqual({ login: 'b@k.de', credentialsSealed: 'sealed-2', connectedBy: 'u2', connectedAt: later(1000) })
+      await s.setConnection({ mode: 'own', login: 'a@k.de', credentialsSealed: 'sealed-1', connectedBy: 'u1', connectedAt: AT })
+      await s.setConnection({ mode: 'own', login: 'b@k.de', credentialsSealed: 'sealed-2', connectedBy: 'u2', connectedAt: later(1000) })
+      expect(await s.connection()).toEqual({ mode: 'own', login: 'b@k.de', credentialsSealed: 'sealed-2', connectedBy: 'u2', connectedAt: later(1000) })
       expect(await s.deleteConnection()).toBe(true)
       expect(await s.deleteConnection()).toBe(false)
+      expect(await s.connection()).toBeNull()
+    })
+
+    it('a managed connection replaces the own login (no login kept) and the own login replaces it again', async () => {
+      const s = await fresh()
+      await s.setConnection({ mode: 'own', login: 'a@k.de', credentialsSealed: 'sealed-1', connectedBy: 'u1', connectedAt: AT })
+      await s.setConnection({ mode: 'managed', connectedBy: 'u2', connectedAt: later(1) })
+      expect(await s.connection()).toEqual({ mode: 'managed', connectedBy: 'u2', connectedAt: later(1) })
+      await s.setConnection({ mode: 'own', login: 'c@k.de', credentialsSealed: 'sealed-3', connectedBy: 'u3', connectedAt: later(2) })
+      expect(await s.connection()).toEqual({ mode: 'own', login: 'c@k.de', credentialsSealed: 'sealed-3', connectedBy: 'u3', connectedAt: later(2) })
+      await s.setConnection({ mode: 'managed', connectedBy: 'u2', connectedAt: later(3) })
+      expect(await s.deleteConnection()).toBe(true)
       expect(await s.connection()).toBeNull()
     })
 
     it('starts on the default settings and saves the whole row', async () => {
       const s = await fresh()
       expect(await s.settings()).toEqual(DEFAULT_DFS_SETTINGS)
-      const next = { ...DEFAULT_DFS_SETTINGS, monthlyLimitUsd: 25, targetDomain: 'k.de', ...DE, trackRanks: true, rankDepth: 20, geoEngines: ['chat_gpt_scraper' as const], updatedBy: 'u1', updatedAt: AT }
+      const next = { ...DEFAULT_DFS_SETTINGS, monthlyLimitUsd: 25, monthlyLimitEur: 10, targetDomain: 'k.de', ...DE, trackRanks: true, rankDepth: 20, geoEngines: ['chat_gpt_scraper' as const], updatedBy: 'u1', updatedAt: AT }
       await s.saveSettings(next)
       expect(await s.settings()).toEqual(next)
     })
@@ -64,14 +76,37 @@ export function describeDfsStore(name: string, fresh: () => Promise<DfsStore>): 
 
     it('records spend per request and keeps an answer only under its hash (first one wins)', async () => {
       const s = await fresh()
-      await s.record({ hash: 'h1', endpoint: 'a', response: { n: 1 }, costUsd: 0.5, at: AT })
-      await s.record({ hash: 'h1', endpoint: 'a', response: { n: 2 }, costUsd: 0.25, at: later(1) })
-      await s.record({ hash: null, endpoint: 'b', response: { n: 3 }, costUsd: 0.1, at: new Date('2026-11-30T23:00:00Z') })
+      await s.record({ hash: 'h1', endpoint: 'a', response: { n: 1 }, costUsd: 0.5, chargedEur: null, at: AT })
+      await s.record({ hash: 'h1', endpoint: 'a', response: { n: 2 }, costUsd: 0.25, chargedEur: null, at: later(1) })
+      await s.record({ hash: null, endpoint: 'b', response: { n: 3 }, costUsd: 0.1, chargedEur: null, at: new Date('2026-11-30T23:00:00Z') })
       expect(await s.rawGet('h1')).toEqual({ n: 1 })
       expect(await s.rawGet('nope')).toBeNull()
-      expect(await s.spendSince(monthStart(AT))).toBeCloseTo(0.75)
-      expect(await s.spendByEndpoint(monthStart(AT), null)).toEqual([{ endpoint: 'a', requests: 2, costUsd: 0.75 }])
-      expect(await s.spendByEndpoint(new Date('2026-11-01T00:00:00Z'), monthStart(AT))).toEqual([{ endpoint: 'b', requests: 1, costUsd: 0.1 }])
+      const spent = await s.spendSince(monthStart(AT))
+      expect(spent.costUsd).toBeCloseTo(0.75)
+      expect(spent.ownUsd).toBeCloseTo(0.75)
+      expect(spent.chargedEur).toBe(0)
+      expect(await s.spendByEndpoint(monthStart(AT), null)).toEqual([{ endpoint: 'a', mode: 'own', requests: 2, costUsd: 0.75, chargedEur: null }])
+      expect(await s.spendByEndpoint(new Date('2026-11-01T00:00:00Z'), monthStart(AT))).toEqual([{ endpoint: 'b', mode: 'own', requests: 1, costUsd: 0.1, chargedEur: null }])
+    })
+
+    it('spend charged to the credit (managed) is apart from the own account’s: per mode, by endpoint', async () => {
+      const s = await fresh()
+      await s.record({ hash: null, endpoint: 'a', response: {}, costUsd: 0.5, chargedEur: null, at: AT })
+      await s.record({ hash: null, endpoint: 'a', response: {}, costUsd: 0.25, chargedEur: 0.28, at: later(1) })
+      await s.record({ hash: null, endpoint: 'a', response: {}, costUsd: 0.25, chargedEur: 0.28, at: later(2) })
+      await s.record({ hash: null, endpoint: 'b', response: {}, costUsd: 0, chargedEur: 0, at: later(3) })
+      const spent = await s.spendSince(monthStart(AT))
+      expect(spent.costUsd).toBeCloseTo(1)
+      expect(spent.ownUsd).toBeCloseTo(0.5)
+      expect(spent.chargedEur).toBeCloseTo(0.56)
+      const lines = await s.spendByEndpoint(monthStart(AT), null)
+      expect(lines.map((l) => [l.endpoint, l.mode, l.requests])).toEqual([
+        ['a', 'managed', 2],
+        ['a', 'own', 1],
+        ['b', 'managed', 1],
+      ])
+      expect(lines[0]!.chargedEur).toBeCloseTo(0.56)
+      expect(lines[1]!.chargedEur).toBeNull()
     })
 
     it('upserts keywords: research keeps a decision, a decision overrides; numbers replace, missing ones stay; months merge', async () => {
@@ -112,7 +147,7 @@ export function describeDfsStore(name: string, fresh: () => Promise<DfsStore>): 
         ],
         { status: 'idea', by: null, at: AT },
       )
-      const r = await s.addResearch({ seeds: ['b small'], ...DE, requestedBy: 'u1', at: AT, found: 2, costUsd: 0.02 }, [rows[0]!.id, rows[2]!.id])
+      const r = await s.addResearch({ seeds: ['b small'], ...DE, requestedBy: 'u1', at: AT, found: 2, costUsd: 0.02, chargedEur: 0.0221 }, [rows[0]!.id, rows[2]!.id])
       expect((await s.keywords({})).map((k) => k.keyword)).toEqual(['c big', 'b small', 'a none'])
       expect((await s.keywords({ researchId: r.id })).map((k) => k.keyword)).toEqual(['c big', 'b small'])
       expect((await s.keywords({ limit: 1 })).map((k) => k.keyword)).toEqual(['c big'])
@@ -121,6 +156,7 @@ export function describeDfsStore(name: string, fresh: () => Promise<DfsStore>): 
       expect((await s.keywords({ status: 'dismissed' })).map((k) => k.keyword)).toEqual(['a none'])
       expect((await s.keywords({ ids: [rows[2]!.id] })).map((k) => k.keyword)).toEqual(['c big'])
       expect(await s.researches(5)).toEqual([{ ...r }])
+      expect(r.chargedEur).toBeCloseTo(0.0221)
     })
 
     it('targetsStale: targets without numbers from this month', async () => {

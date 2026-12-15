@@ -10,7 +10,9 @@
    * column header sorts by it. Each row: monthly searches with its last 12 months as a line, difficulty,
    * cost per click, ads competition, search intent, what Search Console already reports for exactly that
    * query, and (targets) the rank DataForSEO checked. Admins select rows and decide (keywords_decide),
-   * and plan a site change for a target (plan_start). The first rows show; the rest on ask.
+   * and plan a site change for a target (plan_start). The first rows show; the rest on ask. With rank
+   * tracking on, Target shows what the picked keywords' daily ranks cost a month (`rankEstimate`) before
+   * the click.
    */
   type Status = KeywordItem['status']
   type Col = 'keyword' | 'volume' | 'difficulty' | 'cpc' | 'google' | 'rank'
@@ -20,7 +22,8 @@
     status,
     admin,
     planSite,
-  }: { rows: KeywordItem[]; status: Status; admin: boolean; planSite: string | null } = $props()
+    rankEstimate = null,
+  }: { rows: KeywordItem[]; status: Status; admin: boolean; planSite: string | null; rankEstimate?: ((n: number) => string) | null } = $props()
 
   const m = messageFns(dfsMessages, uiLocale)
   const sc = messageFns(searchConsoleMessages, uiLocale)
@@ -111,6 +114,9 @@
         {d.label()}
       </Button>
     {/each}
+    {#if rankEstimate && status !== 'target'}
+      <span class="text-xs text-muted-foreground tabular-nums" data-testid="dfs-target-estimate">{m.dfs_estimate_target_ranks({ amount: rankEstimate(picked.length), n: picked.length })}</span>
+    {/if}
   </form>
 {/if}
 

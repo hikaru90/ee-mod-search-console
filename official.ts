@@ -62,7 +62,7 @@ export async function searchConsoleTick(ctx: OfficialModuleContext): Promise<voi
     const dfs = await dataForSeoDeps()
     for (const o of await runDueDataForSeo({ store: dfs.dfs, gateway: dfs.gateway, now: dfs.now })) {
       if (o.ok) console.info('[search-console] dataforseo', { job: o.job, result: o.result })
-      else console.error('[search-console] dataforseo job failed (kept in its last run; tried again in an hour or on run_now)', { job: o.job, code: o.code, error: o.error })
+      else console.error('[search-console] dataforseo job failed (kept in its last run; tried again in an hour or on run_now)', { job: o.job, code: o.code, reason: o.reason ?? null, error: o.error })
     }
   })()
   try {

@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ToolContext, ToolDescriptor } from 'eigen-sdk/official'
+import { HostedDataForSeoRefusal, type HostedDataForSeo, type HostedDataForSeoAvailability, type HostedDataForSeoCode, type HostedDataForSeoRequest, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { bindTestHost } from 'eigen-sdk/official/test-kernel'
 import { InMemorySearchConsoleStore } from '../memory-store'
 import { createDataForSeoClient } from './api'
 import { createDfsGateway } from './gateway'
+import { createManagedClient, createModeClient } from './managed'
 import { InMemoryDfsStore } from './memory-store'
 import { runDueDataForSeo } from './schedule'
 import { createDataForSeoTools, type DfsDeps } from './tools'
@@ -13,8 +14,9 @@ import { DFS_TOOL_NAMES, RANK_ENGINE, type DfsSettings } from './types'
 
 /**
  * DataForSEO in the SEO module, end to end through its registry tools and the tick, against a fake
- * api.dataforseo.com that answers with DataForSEO's documented example answers (fixtures/README.md).
- * No request leaves the process.
+ * api.dataforseo.com that answers with DataForSEO's documented example answers (fixtures/README.md),
+ * reached either with the company's own login (fetch) or through a fake eigenEnterprise Cloud (the host's
+ * hostedDataForSeoOf(ctx): available() + send(), markup 1.2, 0.9 EUR per USD). No request leaves the process.
  */
 
 const ADA: ToolContext = { principal: { id: 'u-ada', kind: 'human', roles: ['admin'] }, requestId: 'r' }
@@ -45,7 +47,22 @@ const idea = (keyword: string, volume: number, difficulty: number, intent: strin
 
 type Sent = { method: string; path: string; body: unknown; auth: string }
 
-function setup(opts: { ideas?: unknown[]; badLogin?: boolean } = {}) {
+const MARKUP = 1.2
+const USD_TO_EUR = 0.9
+const OFFER: HostedDataForSeoAvailability = { ok: true, markup: MARKUP, usdToEur: USD_TO_EUR }
+
+function setup(
+  opts: {
+    ideas?: unknown[]
+    badLogin?: boolean
+    /** What the Cloud says about eigenEnterprise's data account (default: available at 1.2 × 0.9). */
+    offer?: HostedDataForSeoAvailability
+    /** The Cloud refuses every send with this code. */
+    refuse?: HostedDataForSeoCode
+    /** The Cloud passes this envelope on instead of the fake DataForSEO's answer. */
+    envelope?: unknown
+  } = {},
+) {
   let now = new Date('2026-12-15T10:00:00Z')
   const sent: Sent[] = []
   const taskId = (seed: string) => {
@@ -94,13 +111,31 @@ function setup(opts: { ideas?: unknown[]; badLogin?: boolean } = {}) {
     const a = answer(url.pathname, body) as { status_code: number }
     return new Response(JSON.stringify(a), { status: a.status_code === 40100 ? 401 : 200 })
   }
+  /** What reached the fake Cloud (managed mode). */
+  const cloud: HostedDataForSeoRequest[] = []
+  const hosted: HostedDataForSeo = {
+    available: async () => opts.offer ?? OFFER,
+    send: async (req) => {
+      cloud.push(req)
+      if (opts.refuse) throw new HostedDataForSeoRefusal(opts.refuse, `the Cloud refused: ${opts.refuse}`)
+      const envelope = opts.envelope ?? answer(req.path, req.body)
+      const costUsd = (envelope as { cost: number }).cost
+      return { status: 200, envelope, costUsd, chargedEur: Math.round(costUsd * MARKUP * USD_TO_EUR * 1e6) / 1e6 }
+    },
+  }
   const dfs = new InMemoryDfsStore()
   const search = new InMemorySearchConsoleStore()
   const clock = () => now
+  const client = createModeClient({
+    store: dfs,
+    own: () => createDataForSeoClient(async () => ({ login: 'ops@k.de', password: 'pw' }), fakeFetch),
+    managed: () => createManagedClient(() => hosted),
+  })
   const deps: DfsDeps = {
     now: clock,
     dfs,
-    gateway: createDfsGateway({ client: createDataForSeoClient(async () => ({ login: 'ops@k.de', password: 'pw' }), fakeFetch), store: dfs, now: clock }),
+    gateway: createDfsGateway({ client, store: dfs, now: clock }),
+    hosted: () => hosted,
     clientWith: (c) => createDataForSeoClient(() => c, fakeFetch),
     sealCredentials: async (c) => `sealed(${c.login})`,
     search,
@@ -108,10 +143,28 @@ function setup(opts: { ideas?: unknown[]; badLogin?: boolean } = {}) {
   const tools = createDataForSeoTools(async () => deps)
   const run = (ctx: ToolContext, name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ctx, input)
   const ready = async (over: Partial<DfsSettings> = {}) => {
-    await dfs.setConnection({ login: 'ops@k.de', credentialsSealed: 'sealed(ops@k.de)', connectedBy: 'u-ada', connectedAt: now })
+    await dfs.setConnection({ mode: 'own', login: 'ops@k.de', credentialsSealed: 'sealed(ops@k.de)', connectedBy: 'u-ada', connectedAt: now })
     await dfs.saveSettings({ ...(await dfs.settings()), monthlyLimitUsd: 20, locationCode: 2276, languageCode: 'de', ...over })
   }
-  return { dfs, search, sent, run, tools, ready, deps, setNow: (iso: string) => (now = new Date(iso)), paths: () => sent.map((s) => s.path) }
+  /** eigenEnterprise's data account, a €10 limit, Germany / German. */
+  const readyManaged = async (over: Partial<DfsSettings> = {}) => {
+    await dfs.setConnection({ mode: 'managed', connectedBy: 'u-ada', connectedAt: now })
+    await dfs.saveSettings({ ...(await dfs.settings()), monthlyLimitEur: 10, locationCode: 2276, languageCode: 'de', ...over })
+  }
+  return {
+    dfs,
+    search,
+    sent,
+    cloud,
+    run,
+    tools,
+    ready,
+    readyManaged,
+    deps,
+    setNow: (iso: string) => (now = new Date(iso)),
+    paths: () => sent.map((s) => s.path),
+    cloudPaths: () => cloud.map((r) => r.path),
+  }
 }
 
 beforeEach(() => bindTestHost())
@@ -131,8 +184,8 @@ describe('DataForSEO tools', () => {
     const ok = setup()
     expect(await ok.run(ADA, 'search_console.dataforseo_connect', { login: 'ops@k.de', password: 'pw' })).toEqual({ connected: true, login: 'ops@k.de', balanceUsd: 42.5 })
     expect(ok.sent[0]).toMatchObject({ method: 'GET', path: '/v3/appendix/user_data', auth: `Basic ${Buffer.from('ops@k.de:pw').toString('base64')}` })
-    expect(await ok.dfs.connection()).toMatchObject({ login: 'ops@k.de', credentialsSealed: 'sealed(ops@k.de)', connectedBy: 'u-ada' })
-    expect(await ok.dfs.spendSince(new Date(0))).toBe(0)
+    expect(await ok.dfs.connection()).toMatchObject({ mode: 'own', login: 'ops@k.de', credentialsSealed: 'sealed(ops@k.de)', connectedBy: 'u-ada' })
+    expect(await ok.dfs.spendSince(new Date(0))).toEqual({ costUsd: 0, ownUsd: 0, chargedEur: 0 })
 
     const bad = setup({ badLogin: true })
     await expect(bad.run(ADA, 'search_console.dataforseo_connect', { login: 'ops@k.de', password: 'wrong' })).rejects.toMatchObject({ code: 'invalid_input' })
@@ -141,17 +194,17 @@ describe('DataForSEO tools', () => {
 
   it('status says what is missing; members read it, the login is never in it', async () => {
     const t = setup()
-    expect(await t.run(ANNA, 'search_console.dataforseo_status')).toMatchObject({ connected: false, missing: ['connection', 'monthly_limit', 'place'], monthToDateUsd: 0 })
+    expect(await t.run(ANNA, 'search_console.dataforseo_status')).toMatchObject({ connected: false, mode: null, missing: ['connection', 'monthly_limit', 'place'], monthToDateUsd: 0 })
     await t.ready({ trackRanks: true })
     const s = await t.run(ANNA, 'search_console.dataforseo_status')
-    expect(s).toMatchObject({ connected: true, login: 'ops@k.de', missing: ['target_domain'] })
+    expect(s).toMatchObject({ connected: true, mode: 'own', login: 'ops@k.de', missing: ['target_domain'] })
     expect(JSON.stringify(s)).not.toContain('sealed')
   })
 
   it('research sends nothing without a login or a monthly limit', async () => {
     const t = setup()
     await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toMatchObject({ code: 'not_configured' })
-    await t.dfs.setConnection({ login: 'ops@k.de', credentialsSealed: 's', connectedBy: 'u-ada', connectedAt: new Date() })
+    await t.dfs.setConnection({ mode: 'own', login: 'ops@k.de', credentialsSealed: 's', connectedBy: 'u-ada', connectedAt: new Date() })
     await t.dfs.saveSettings({ ...(await t.dfs.settings()), locationCode: 2276, languageCode: 'de' })
     await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toMatchObject({ code: 'not_configured' })
     expect(t.sent).toEqual([])
@@ -171,7 +224,7 @@ describe('DataForSEO tools', () => {
     ])
     expect(t.sent[0]!.body).toEqual([{ location_code: 2276, language_code: 'de', keywords: ['team chat', 'slack alternative'], limit: 100, order_by: ['keyword_info.search_volume,desc'] }])
     expect(t.sent[1]!.body).toEqual([{ location_code: 2276, language_code: 'de', keywords: ['slack alternative'] }])
-    expect(out.research).toMatchObject({ seeds: ['team chat', 'slack alternative'], found: 3, costUsd: 0.1075 })
+    expect(out.research).toMatchObject({ seeds: ['team chat', 'slack alternative'], found: 3, costUsd: 0.1075, chargedEur: 0 })
     expect(out.keywords.map((k) => [k.keyword, k.status, k.searchVolume, k.keywordDifficulty, k.mainIntent])).toEqual([
       ['team chat', 'idea', 2400, 41, 'commercial'],
       ['slack alternative', 'idea', 2900, 12, null],
@@ -181,7 +234,8 @@ describe('DataForSEO tools', () => {
 
     await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat', 'slack alternative'] })
     expect(t.sent).toHaveLength(3)
-    expect(await t.dfs.spendSince(new Date('2026-12-01T00:00:00Z'))).toBeCloseTo(0.1075)
+    expect((await t.dfs.spendSince(new Date('2026-12-01T00:00:00Z'))).ownUsd).toBeCloseTo(0.1075)
+    expect(t.cloud).toEqual([])
   })
 
   it('a decision survives the next research; decide refuses unknown ids', async () => {
@@ -215,7 +269,7 @@ describe('DataForSEO tools', () => {
     const t = setup()
     await t.ready({ monthlyLimitUsd: 0.05 })
     await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })
-    await t.dfs.record({ hash: null, endpoint: 'x', response: {}, costUsd: 0.05, at: new Date('2026-12-15T09:00:00Z') })
+    await t.dfs.record({ hash: null, endpoint: 'x', response: {}, costUsd: 0.05, chargedEur: null, at: new Date('2026-12-15T09:00:00Z') })
     await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat app'] })).rejects.toMatchObject({ code: 'permission_denied' })
     const before = t.sent.length
     await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })
@@ -280,5 +334,135 @@ describe('DataForSEO tick', () => {
     await t.run(ADA, 'search_console.dataforseo_run_now', { jobs: ['ranks'] })
     expect((await tick()).map((o) => o.job)).toContain('ranks')
     expect((await t.dfs.schedule()).requested).toEqual([])
+  })
+})
+
+describe('DataForSEO on eigenEnterprise’s data account (managed, decision S8)', () => {
+  const tick = (t: ReturnType<typeof setup>) => runDueDataForSeo({ store: t.dfs, gateway: t.deps.gateway, now: t.deps.now })
+
+  it('use_managed names the price, asks the Cloud first and refuses with its reason; nothing is stored then', async () => {
+    const t = setup({ offer: { ok: false, code: 'not_hosted', reason: 'This server is not on eigenEnterprise’s hosting.' } })
+    const tool = t.tools.find((x) => x.name === 'search_console.dataforseo_use_managed')!
+    expect(tool.summary).toContain('billed from your credit at DataForSEO’s price + 20%')
+    expect(tool.permission.roles).toEqual(['admin'])
+    await expect(t.run(ADA, 'search_console.dataforseo_use_managed')).rejects.toMatchObject({
+      code: 'not_configured',
+      message: 'This server is not on eigenEnterprise’s hosting.',
+      details: { reason: 'not_hosted' },
+    })
+    expect(await t.dfs.connection()).toBeNull()
+    expect((await t.dfs.settings()).monthlyLimitEur).toBeNull()
+  })
+
+  it('use_managed replaces the own login, offers the €10 limit (or keeps / takes the one given); status shows the mode, no login', async () => {
+    const t = setup()
+    await t.ready()
+    expect(await t.run(ADA, 'search_console.dataforseo_use_managed')).toEqual({ mode: 'managed', markup: MARKUP, usdToEur: USD_TO_EUR, monthlyLimitEur: 10 })
+    expect(await t.dfs.connection()).toMatchObject({ mode: 'managed', connectedBy: 'u-ada' })
+    expect((await t.dfs.settings()).monthlyLimitUsd).toBe(20)
+    expect(await t.run(ADA, 'search_console.dataforseo_use_managed', { monthlyLimitEur: 25 })).toMatchObject({ monthlyLimitEur: 25 })
+    expect(await t.run(ADA, 'search_console.dataforseo_use_managed')).toMatchObject({ monthlyLimitEur: 25 })
+    const s = await t.run(ANNA, 'search_console.dataforseo_status')
+    expect(s).toMatchObject({ connected: true, mode: 'managed', login: null, missing: [], settings: { monthlyLimitEur: 25, monthlyLimitUsd: 20 } })
+    // No balance: user_data is never asked in managed mode.
+    expect(t.sent).toEqual([])
+    expect(t.cloud).toEqual([])
+  })
+
+  it('research goes through the Cloud with the same paths and envelope checks; chargedEur is recorded and the spend is in EUR', async () => {
+    const t = setup()
+    await t.readyManaged()
+    const out = (await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat', 'slack alternative'] })) as { research: { costUsd: number; chargedEur: number }; keywords: unknown[] }
+    expect(t.cloudPaths()).toEqual([
+      '/v3/dataforseo_labs/google/keyword_ideas/live',
+      '/v3/keywords_data/google_ads/search_volume/live',
+      '/v3/dataforseo_labs/google/bulk_keyword_difficulty/live',
+    ])
+    expect(t.cloud[0]).toMatchObject({ method: 'POST', body: [{ location_code: 2276, language_code: 'de', keywords: ['team chat', 'slack alternative'], limit: 100 }] })
+    expect(t.sent).toEqual([])
+    expect(out.keywords).toHaveLength(3)
+    expect(out.research.costUsd).toBeCloseTo(0.1075)
+    expect(out.research.chargedEur).toBeCloseTo(0.1075 * MARKUP * USD_TO_EUR)
+    const spent = await t.dfs.spendSince(new Date('2026-12-01T00:00:00Z'))
+    expect(spent).toMatchObject({ ownUsd: 0 })
+    expect(spent.chargedEur).toBeCloseTo(0.1161)
+    expect(await t.run(ANNA, 'search_console.dataforseo_status')).toMatchObject({ mode: 'managed', monthToDateUsd: 0, monthToDateEur: 0.1161 })
+    const spend = (await t.run(ANNA, 'search_console.dataforseo_spend')) as { mode: string; totalUsd: number; totalEur: number; limitEur: number; byEndpoint: Array<{ mode: string }> }
+    expect(spend).toMatchObject({ mode: 'managed', totalUsd: 0, totalEur: 0.1161, limitEur: 10 })
+    expect(spend.byEndpoint.every((l) => l.mode === 'managed')).toBe(true)
+  })
+
+  it('the EUR limit guards managed mode (the USD limit does not count there); nothing runs without it', async () => {
+    const t = setup()
+    await t.readyManaged({ monthlyLimitEur: null, monthlyLimitUsd: 20 })
+    await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toMatchObject({ code: 'not_configured', details: { reason: 'spending_limit_unset' } })
+    await t.dfs.saveSettings({ ...(await t.dfs.settings()), monthlyLimitEur: 0.05 })
+    await t.dfs.record({ hash: null, endpoint: 'x', response: {}, costUsd: 0.04, chargedEur: 0.05, at: new Date('2026-12-15T09:00:00Z') })
+    await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toMatchObject({
+      code: 'permission_denied',
+      details: { reason: 'spending_limit_reached', mode: 'managed', currency: 'EUR' },
+    })
+    expect(t.cloud).toEqual([])
+    await t.dfs.requestJobs(['refresh'])
+    await t.dfs.saveSettings({ ...(await t.dfs.settings()), monthlyLimitEur: null })
+    expect(await tick(t)).toEqual([])
+  })
+
+  it('a used-up credit: the click is refused with reason out_of_credit; a failed job keeps the reason and waits an hour like any other', async () => {
+    const t = setup({ refuse: 'out_of_credit' })
+    await t.readyManaged()
+    await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toMatchObject({
+      code: 'permission_denied',
+      message: 'the Cloud refused: out_of_credit',
+      details: { reason: 'out_of_credit', managed: true },
+    })
+    // Nothing was charged for a refusal: nothing recorded.
+    expect(await t.dfs.spendSince(new Date(0))).toEqual({ costUsd: 0, ownUsd: 0, chargedEur: 0 })
+    await t.run(ADA, 'search_console.keywords_add', { keywords: ['team chat'] })
+    expect((await tick(t)).map((o) => [o.job, o.ok, o.reason])).toEqual([['refresh', false, 'out_of_credit']])
+    t.setNow('2026-12-15T10:30:00Z')
+    expect(await tick(t)).toEqual([])
+    const s = (await t.run(ANNA, 'search_console.dataforseo_status')) as { lastRuns: Record<string, { reason: string | null }> }
+    expect(s.lastRuns.refresh!.reason).toBe('out_of_credit')
+  })
+
+  it('a managed answer that is not status 20000 is an error, its charge recorded all the same', async () => {
+    const t = setup({ envelope: { version: '0.1', status_code: 40501, status_message: 'Invalid Field.', time: '0 sec.', cost: 0.01, tasks_count: 0, tasks_error: 0, tasks: [] } })
+    await t.readyManaged()
+    await expect(t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat'] })).rejects.toThrow(/40501 Invalid Field/)
+    const lines = await t.dfs.spendByEndpoint(new Date(0), null)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ endpoint: 'dataforseo_labs.google.keyword_ideas.live', mode: 'managed', requests: 1, costUsd: 0.01 })
+    expect(lines[0]!.chargedEur).toBeCloseTo(0.0108)
+  })
+
+  it('disconnect ends managed mode: nothing more is sent, nothing billed', async () => {
+    const t = setup()
+    await t.readyManaged()
+    await t.run(ADA, 'search_console.keywords_add', { keywords: ['team chat'] })
+    expect(await t.run(ADA, 'search_console.dataforseo_disconnect')).toEqual({ disconnected: true })
+    expect(await t.dfs.connection()).toBeNull()
+    expect(await tick(t)).toEqual([])
+    expect(t.cloud).toEqual([])
+  })
+
+  it('prices: DataForSEO’s USD prices; estimates × markup × rate in EUR managed, in USD own, none unconnected; availability always', async () => {
+    const t = setup()
+    type Prices = { mode: string | null; managed: { available: boolean }; checked: string; estimates: { currency: string; research100: { ideas: number; most: number }; rankPerTargetMonth: number } | null }
+    const none = (await t.run(ANNA, 'search_console.dataforseo_prices')) as Prices
+    expect(none).toMatchObject({ mode: null, managed: { available: true, markup: MARKUP, usdToEur: USD_TO_EUR }, checked: '2026-12-15', estimates: null })
+    await t.ready()
+    const own = (await t.run(ANNA, 'search_console.dataforseo_prices')) as Prices
+    expect(own.estimates).toMatchObject({ currency: 'USD' })
+    expect(own.estimates!.research100.ideas).toBeCloseTo(0.024)
+    expect(own.estimates!.rankPerTargetMonth).toBeCloseTo(0.018)
+    await t.readyManaged()
+    const managed = (await t.run(ANNA, 'search_console.dataforseo_prices')) as Prices
+    expect(managed.estimates).toMatchObject({ currency: 'EUR' })
+    expect(managed.estimates!.research100.ideas).toBeCloseTo(0.024 * MARKUP * USD_TO_EUR)
+    expect(managed.estimates!.research100.most).toBeGreaterThan(managed.estimates!.research100.ideas)
+    // The Cloud is asked, never DataForSEO: prices cost nothing.
+    expect(t.sent).toEqual([])
+    expect(t.cloud).toEqual([])
   })
 })

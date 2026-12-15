@@ -5,8 +5,10 @@
   import { Button, docTitle, enhance, ErrorNotice, page, PageFrame, PageHeader, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
   import { searchConsoleMessages } from '../../../../messages'
   import { planMessages } from '../../../../plans/messages'
+  import BuyCredit from '../../../../components/buy-credit.svelte'
   import { DFS_LANGUAGES, DFS_LOCATIONS, dfsMessages } from '../../../../dataforseo/messages'
-  import { GEO_ENGINES, RANK_DEPTHS } from '../../../../dataforseo/types'
+  import { chargeRate, charged, geoMonthUsd, ranksMonthUsd, type ChargeRate } from '../../../../dataforseo/prices'
+  import { DEFAULT_MANAGED_LIMIT_EUR, GEO_ENGINES, RANK_DEPTHS, type GeoEngine } from '../../../../dataforseo/types'
   import type { Property } from '../../../../page-server'
   import type { actions, load } from './+page.server'
 
@@ -53,9 +55,35 @@
     bingConnect: () => m.search_console_attempted_bing_connect(),
     bingDisconnect: () => m.search_console_attempted_bing_disconnect(),
     dfsConnect: () => dm.dfs_attempted_connect(),
+    dfsUseManaged: () => dm.dfs_attempted_use_managed(),
     dfsDisconnect: () => dm.dfs_attempted_disconnect(),
     dfsSettings: () => dm.dfs_attempted_settings(),
   } as const
+
+  // ── DataForSEO: the mode's money and the month's estimates (dataforseo/prices.ts, one price table) ──
+  /** eigenEnterprise's data account: available (its markup and rate), or why not; null when the prices could not be read. */
+  const offer = $derived(data.prices?.managed ?? null)
+  const percentOf = (markup: number) => Math.round((markup - 1) * 100)
+  /** How DataForSEO's USD price is charged in the connection's mode (null: not connected, or managed without a price today). */
+  const rate = $derived<ChargeRate | null>(
+    data.dfs.mode === null ? null : chargeRate(data.dfs.mode, offer !== null && offer.available === true ? offer : null),
+  )
+  const amount = (usd: number, r: ChargeRate) => new Intl.NumberFormat(uiLocale(), { style: 'currency', currency: r.currency }).format(charged(usd, r))
+  const eur = (n: number) => new Intl.NumberFormat(uiLocale(), { style: 'currency', currency: 'EUR' }).format(n)
+  /** What the form shows now (it changes before Save): rank tracking, depth and AI engines, for the month's estimate. */
+  type Draft = { trackRanks: boolean; rankDepth: number; geoEngines: GeoEngine[] }
+  let draft = $state<Draft | null>(null)
+  const plan = $derived<Draft>(draft ?? { trackRanks: data.dfs.settings.trackRanks, rankDepth: data.dfs.settings.rankDepth, geoEngines: data.dfs.settings.geoEngines })
+  function readDraft(e: Event & { currentTarget: HTMLFormElement }): void {
+    const f = new FormData(e.currentTarget)
+    draft = {
+      trackRanks: f.get('trackRanks') === 'on',
+      rankDepth: Number(f.get('rankDepth') ?? data.dfs.settings.rankDepth),
+      geoEngines: f.getAll('geoEngines').filter((v): v is GeoEngine => (GEO_ENGINES as readonly unknown[]).includes(v)),
+    }
+  }
+  const ranksMonth = $derived(rate && plan.trackRanks ? amount(ranksMonthUsd(data.dfs.targets, plan.rankDepth), rate) : null)
+  const geoMonth = $derived(rate && plan.geoEngines.length > 0 ? amount(geoMonthUsd(data.dfs.activeQuestions, plan.geoEngines), rate) : null)
 
   const googleProps = $derived(data.status.properties.filter((p) => p.engine === 'google'))
   const bingProps = $derived(data.status.properties.filter((p) => p.engine === 'bing'))
@@ -142,7 +170,9 @@
   </PageHeader>
 
   <div class="mt-6 max-w-2xl space-y-6">
-    {#if failure}
+    {#if failure && failure.reason === 'out_of_credit'}
+      <BuyCredit />
+    {:else if failure}
       <ErrorNotice class="text-xs" error={failure.error} agent={failure.agent ?? null} attempted={ATTEMPTED[failure.action as keyof typeof ATTEMPTED]()} />
     {/if}
 
@@ -231,31 +261,64 @@
       {:else if data.dfs.connected}
         {@const d = data.dfs}
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-sm">
-            {dm.dfs_connected_as({ login: d.login ?? '', when: d.connectedAt ? when(d.connectedAt) : '' })}
-            {#if form && 'ok' in form && form.action === 'dfsConnect' && form.balanceUsd !== null}
-              <span class="block text-xs text-muted-foreground">{dm.dfs_balance({ balance: form.balanceUsd.toFixed(2) })}</span>
+          <span class="text-sm" data-testid="seo-dfs-mode">
+            {#if d.mode === 'managed'}
+              {dm.dfs_managed_connected({ when: d.connectedAt ? when(d.connectedAt) : '' })}
+              {#if offer && offer.available === true}
+                <span class="block text-xs text-muted-foreground">{dm.dfs_managed_price({ percent: percentOf(offer.markup) })}</span>
+              {/if}
+            {:else}
+              {dm.dfs_connected_as({ login: d.login ?? '', when: d.connectedAt ? when(d.connectedAt) : '' })}
+              {#if form && 'ok' in form && form.action === 'dfsConnect' && form.balanceUsd !== null}
+                <span class="block text-xs text-muted-foreground">{dm.dfs_balance({ balance: form.balanceUsd.toFixed(2) })}</span>
+              {/if}
             {/if}
           </span>
           <form method="post" action="?/dfsDisconnect" use:enhance>
-            <Button type="submit" size="sm" variant="outline" data-testid="seo-dfs-disconnect">{m.search_console_disconnect()}</Button>
+            <Button type="submit" size="sm" variant="outline" data-testid="seo-dfs-disconnect">{d.mode === 'managed' ? dm.dfs_stop_managed() : m.search_console_disconnect()}</Button>
           </form>
         </div>
-        <form method="post" action="?/dfsSettings" use:enhance class="space-y-4 border-t border-border pt-4" data-testid="seo-dfs-settings">
+        {#if d.mode === 'managed' && offer && offer.available === false}
+          {#if offer.code === 'out_of_credit'}
+            {#if failure?.reason !== 'out_of_credit'}<BuyCredit />{/if}
+          {:else}
+            <p class="text-xs text-destructive" role="status">{dm.dfs_managed_unavailable({ reason: offer.reason })}</p>
+          {/if}
+        {/if}
+        {#if data.pricesError}
+          <ErrorNotice class="text-xs" error={data.pricesError.error} agent={data.pricesError.agent} attempted={dm.dfs_attempted_prices()} />
+        {/if}
+        <form method="post" action="?/dfsSettings" use:enhance onchange={readDraft} class="space-y-4 border-t border-border pt-4" data-testid="seo-dfs-settings">
           <div class="grid gap-4 sm:grid-cols-2">
-            <label class="space-y-1 text-sm">
-              <span class="font-medium">{dm.dfs_limit_label()}</span>
-              <input
-                type="number"
-                name="monthlyLimitUsd"
-                min="1"
-                step="1"
-                value={d.settings.monthlyLimitUsd ?? ''}
-                placeholder="20"
-                class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-                data-testid="seo-dfs-limit" />
-              <span class="block text-xs text-muted-foreground">{dm.dfs_limit_help()} {dm.dfs_spent({ spent: d.monthToDateUsd.toFixed(2) })}</span>
-            </label>
+            {#if d.mode === 'managed'}
+              <label class="space-y-1 text-sm">
+                <span class="font-medium">{dm.dfs_limit_label_eur()}</span>
+                <input
+                  type="number"
+                  name="monthlyLimitEur"
+                  min="1"
+                  step="1"
+                  value={d.settings.monthlyLimitEur ?? ''}
+                  placeholder={String(DEFAULT_MANAGED_LIMIT_EUR)}
+                  class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+                  data-testid="seo-dfs-limit" />
+                <span class="block text-xs text-muted-foreground">{dm.dfs_limit_help_eur()} {dm.dfs_spent_charged({ spent: eur(d.monthToDateEur) })}</span>
+              </label>
+            {:else}
+              <label class="space-y-1 text-sm">
+                <span class="font-medium">{dm.dfs_limit_label()}</span>
+                <input
+                  type="number"
+                  name="monthlyLimitUsd"
+                  min="1"
+                  step="1"
+                  value={d.settings.monthlyLimitUsd ?? ''}
+                  placeholder="20"
+                  class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+                  data-testid="seo-dfs-limit" />
+                <span class="block text-xs text-muted-foreground">{dm.dfs_limit_help()} {dm.dfs_spent({ spent: d.monthToDateUsd.toFixed(2) })}</span>
+              </label>
+            {/if}
             <label class="space-y-1 text-sm">
               <span class="font-medium">{dm.dfs_domain_label()}</span>
               <input
@@ -304,6 +367,9 @@
                 {#each RANK_DEPTHS as n (n)}<option value={n} selected={d.settings.rankDepth === n}>{n}</option>{/each}
               </select>
             </label>
+            {#if ranksMonth}
+              <span class="text-xs text-muted-foreground tabular-nums" data-testid="seo-dfs-ranks-estimate">{dm.dfs_estimate_ranks({ amount: ranksMonth, n: d.targets })}</span>
+            {/if}
           </div>
           <fieldset class="space-y-2 text-sm">
             <legend class="font-medium">{dm.dfs_geo_engines_label()}</legend>
@@ -315,6 +381,9 @@
                 </label>
               {/each}
             </div>
+            {#if geoMonth}
+              <p class="text-xs text-muted-foreground tabular-nums" data-testid="seo-dfs-geo-estimate">{dm.dfs_estimate_geo({ amount: geoMonth, n: d.activeQuestions })}</p>
+            {/if}
             <label class="flex flex-wrap items-center gap-2">
               <span class="text-muted-foreground">{dm.dfs_llm_model_label()}</span>
               <input
@@ -332,28 +401,60 @@
           </div>
         </form>
       {:else}
-        <p class="text-sm text-muted-foreground">{dm.dfs_login_help()}</p>
-        <form method="post" action="?/dfsConnect" use:enhance class="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            name="login"
-            required
-            autocomplete="off"
-            aria-label={dm.dfs_login_label()}
-            placeholder={dm.dfs_login_label()}
-            class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
-            data-testid="seo-dfs-login" />
-          <input
-            type="password"
-            name="password"
-            required
-            autocomplete="off"
-            aria-label={dm.dfs_password_label()}
-            placeholder={dm.dfs_password_label()}
-            class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
-            data-testid="seo-dfs-password" />
-          <Button type="submit" data-testid="seo-dfs-connect">{dm.dfs_connect()}</Button>
-        </form>
+        <!-- Not connected: eigenEnterprise's data account (only when the Cloud offers it) or the company's own login. -->
+        <div class="space-y-3 rounded-xl border border-border p-4" data-testid="seo-dfs-managed">
+          <h3 class="text-sm font-medium">{dm.dfs_choice_managed_title()}</h3>
+          {#if offer && offer.available === true}
+            <p class="text-xs text-muted-foreground">{dm.dfs_choice_managed_help()}</p>
+            <form method="post" action="?/dfsUseManaged" use:enhance class="space-y-3">
+              <p class="text-sm" data-testid="seo-dfs-managed-price">{dm.dfs_choice_managed_price({ percent: percentOf(offer.markup) })}</p>
+              <div class="flex flex-wrap items-end gap-2">
+                <label class="space-y-1 text-sm">
+                  <span class="font-medium">{dm.dfs_limit_label_eur()}</span>
+                  <input
+                    type="number"
+                    name="monthlyLimitEur"
+                    min="1"
+                    step="1"
+                    required
+                    value={data.dfs.settings.monthlyLimitEur ?? DEFAULT_MANAGED_LIMIT_EUR}
+                    class="h-9 w-32 rounded-md border border-border bg-background px-2 text-sm"
+                    data-testid="seo-dfs-managed-limit" />
+                </label>
+                <Button type="submit" data-testid="seo-dfs-use-managed">{dm.dfs_use_managed()}</Button>
+              </div>
+            </form>
+          {:else if offer && offer.available === false}
+            <p class="text-xs text-muted-foreground" data-testid="seo-dfs-managed-unavailable">{dm.dfs_choice_managed_unavailable({ reason: offer.reason })}</p>
+          {:else if data.pricesError}
+            <ErrorNotice class="text-xs" error={data.pricesError.error} agent={data.pricesError.agent} attempted={dm.dfs_attempted_prices()} />
+          {/if}
+        </div>
+        <div class="space-y-3 rounded-xl border border-border p-4" data-testid="seo-dfs-own">
+          <h3 class="text-sm font-medium">{dm.dfs_choice_own_title()}</h3>
+          <p class="text-xs text-muted-foreground">{dm.dfs_choice_own_help()} {dm.dfs_login_help()}</p>
+          <form method="post" action="?/dfsConnect" use:enhance class="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              name="login"
+              required
+              autocomplete="off"
+              aria-label={dm.dfs_login_label()}
+              placeholder={dm.dfs_login_label()}
+              class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+              data-testid="seo-dfs-login" />
+            <input
+              type="password"
+              name="password"
+              required
+              autocomplete="off"
+              aria-label={dm.dfs_password_label()}
+              placeholder={dm.dfs_password_label()}
+              class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+              data-testid="seo-dfs-password" />
+            <Button type="submit" data-testid="seo-dfs-connect">{dm.dfs_connect()}</Button>
+          </form>
+        </div>
       {/if}
     </section>
 

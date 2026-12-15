@@ -1,26 +1,29 @@
-import { toolErrorCode } from 'eigen-sdk/official'
+import { toolErrorCode, toolErrorDetails } from 'eigen-sdk/official'
 import { collectRanks, postRanks, runGeo, type JobDeps } from './jobs'
 import { refreshTargets } from './research'
-import { COLLECT_EVERY_MS, DFS_JOBS, isoWeek, monthStart, RETRY_AFTER_MS, utcDay, type DfsJob, type RunRecord } from './types'
+import { COLLECT_EVERY_MS, DFS_JOBS, isoWeek, limitOf, monthStart, RETRY_AFTER_MS, utcDay, type DfsJob, type RunRecord } from './types'
 
 /**
  * DataForSEO's part of the SEO module's tick (official.ts, every minute, outside any request). Nothing
- * runs without a DataForSEO login or without a monthly limit. Otherwise, in this order:
+ * runs without a DataForSEO connection (the company's own login or eigenEnterprise's account) or without the
+ * monthly limit of its mode (USD own, EUR managed). Otherwise, in this order:
  *  - collect: ready SERP tasks, at most every 10 minutes while some are pending (free; the first one
  *    10 minutes after they were posted);
  *  - ranks: today's SERP tasks for the targets, once a UTC day, when rank tracking is on;
  *  - refresh: the targets' numbers, whenever a target has none from this month (a new one, or the 1st);
  *  - geo: the GEO questions, once an ISO week, when an AI engine is chosen;
- * plus whatever search_console.dataforseo_run_now asked for. A failed job waits an hour (run_now asks
+ * plus whatever search_console.dataforseo_run_now asked for. A failed job waits an hour, whatever failed
+ * (a used-up credit too: the Keywords tab offers "Buy credit"; run_now asks
  * at once). Both blue/green slots tick: one UPDATE (beginRun) decides which one runs.
  */
 
 export type DfsOutcome = { job: DfsJob } & RunRecord
 
 export async function runDueDataForSeo(d: JobDeps): Promise<DfsOutcome[]> {
-  if (!(await d.store.connection())) return []
+  const connection = await d.store.connection()
+  if (!connection) return []
   const settings = await d.store.settings()
-  if (settings.monthlyLimitUsd === null) return []
+  if (limitOf(settings, connection.mode) === null) return []
   const now = d.now()
   const sched = await d.store.schedule()
   const waiting = (job: DfsJob): boolean => {
@@ -56,7 +59,17 @@ export async function runDueDataForSeo(d: JobDeps): Promise<DfsOutcome[]> {
         }
         if (job === 'geo') done.geoWeek = isoWeek(now)
       } catch (err) {
-        record = { startedAt, finishedAt: d.now().toISOString(), ok: false, result: null, error: err instanceof Error ? err.message : String(err), code: toolErrorCode(err) }
+        // The refusal's reason (out_of_credit, spending_limit_reached, …) is kept so the Keywords tab says what to do.
+        const reason = toolErrorDetails(err)?.reason
+        record = {
+          startedAt,
+          finishedAt: d.now().toISOString(),
+          ok: false,
+          result: null,
+          error: err instanceof Error ? err.message : String(err),
+          code: toolErrorCode(err),
+          reason: typeof reason === 'string' ? reason : null,
+        }
       }
       outcomes[job] = record
       out.push({ job, ...record })

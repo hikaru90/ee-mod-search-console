@@ -1,16 +1,18 @@
 import { createHash } from 'node:crypto'
 import { toolRefusal } from 'eigen-sdk/official'
-import { checkTasks, DataForSeoError, OK, type DataForSeoClient, type Envelope, type Request } from './api'
-import { monthStart, type DfsStore } from './types'
+import { checkTasks, DataForSeoError, OK, type DataForSeoClient, type Envelope, type Request, type Sent } from './api'
+import { currencyOf, limitOf, monthStart, spentOf, type DfsMode, type DfsStore } from './types'
 
 /**
  * Every DataForSEO request goes through here (ported from company-modules/dataforseo/src/gateway.ts):
  *   1. the answer cache: a request with a `period` (the day, month or week it is for) is hashed with
  *      it; when dfs_raw holds that hash, the kept answer is used and nothing is paid;
- *   2. the spending guard: nothing is sent while no monthly limit is set; a paid request is refused
- *      once this month's recorded spend reached the limit (one request can pass it by its own cost);
- *   3. the request, its `cost` recorded in dfs_spend (an error answer's cost too), its answer in
- *      dfs_raw when every task succeeded.
+ *   2. the spending guard, in the connection's mode and its money (own: USD as DataForSEO bills the
+ *      company; managed: EUR as the credit is charged): nothing is sent while that mode's monthly limit
+ *      is not set; a paid request is refused once this month's spend in that mode reached it (one
+ *      request can pass it by its own cost);
+ *   3. the request (the client sends it the mode's way), its `cost` and, managed, its `chargedEur`
+ *      recorded in dfs_spend (an error answer's too), its answer in dfs_raw when every task succeeded.
  * tasks_ready and task_get are free: not refused at the limit, so tasks already paid for are collected.
  */
 
@@ -34,11 +36,20 @@ export function requestHash(c: Pick<Call, 'request' | 'period'>): string {
     .digest('hex')
 }
 
-/** The refusal when no limit is set (nothing is ever sent then). */
-export const limitUnset = () =>
-  toolRefusal('not_configured', 'DataForSEO is not used until an admin sets a monthly spending limit (SEO settings → DataForSEO, or search_console.dataforseo_settings_set monthlyLimitUsd).', {
-    reason: 'spending_limit_unset',
-  })
+/** An amount in a mode's money: `$0.12` (own), `€0.12` (managed). */
+export const money = (amount: number, mode: DfsMode, digits = 2): string => `${mode === 'managed' ? '€' : '$'}${amount.toFixed(digits)}`
+
+/** The refusal when no connection is stored. */
+export const notConnected = () =>
+  toolRefusal('not_configured', 'DataForSEO is not connected yet (SEO settings → DataForSEO, or search_console.dataforseo_use_managed / search_console.dataforseo_connect).')
+
+/** The refusal when the mode's limit is not set (nothing is ever sent then). */
+export const limitUnset = (mode: DfsMode) =>
+  toolRefusal(
+    'not_configured',
+    `DataForSEO is not used until an admin sets a monthly spending limit (SEO settings → DataForSEO, or search_console.dataforseo_settings_set ${mode === 'managed' ? 'monthlyLimitEur' : 'monthlyLimitUsd'}).`,
+    { reason: 'spending_limit_unset' },
+  )
 
 export function createDfsGateway(deps: { client: DataForSeoClient; store: DfsStore; now: () => Date }): DfsGateway {
   const { client, store } = deps
@@ -49,34 +60,39 @@ export function createDfsGateway(deps: { client: DataForSeoClient; store: DfsSto
         const cached = await store.rawGet(hash)
         if (cached !== null) return cached as Envelope
       }
-      const settings = await store.settings()
-      if (settings.monthlyLimitUsd === null) throw limitUnset()
+      const connection = await store.connection()
+      if (!connection) throw notConnected()
+      const mode = connection.mode
+      const limit = limitOf(await store.settings(), mode)
+      if (limit === null) throw limitUnset(mode)
       if (c.paid) {
-        const spent = await store.spendSince(monthStart(deps.now()))
-        if (spent >= settings.monthlyLimitUsd) {
+        const spent = spentOf(await store.spendSince(monthStart(deps.now())), mode)
+        if (spent >= limit) {
           throw toolRefusal(
             'permission_denied',
-            `This month's DataForSEO spend is $${spent.toFixed(4)}, at or over the monthly limit of $${settings.monthlyLimitUsd.toFixed(2)}. Nothing more is sent until next month or until an admin raises the limit.`,
-            { reason: 'spending_limit_reached', spentUsd: spent, limitUsd: settings.monthlyLimitUsd },
+            `This month's DataForSEO spend is ${money(spent, mode, 4)}, at or over the monthly limit of ${money(limit, mode)}. Nothing more is sent until next month or until an admin raises the limit.`,
+            { reason: 'spending_limit_reached', mode, currency: currencyOf(mode), spent, limit },
           )
         }
       }
-      let envelope: Envelope
+      let sent: Sent
       try {
-        envelope = await client.send(c.endpoint, c.request)
+        sent = await client.send(c.endpoint, c.request)
       } catch (err) {
-        if (err instanceof DataForSeoError && err.envelope) {
-          await store.record({ hash: null, endpoint: c.endpoint, response: err.envelope, costUsd: err.envelope.cost, at: deps.now() })
+        // A failed answer that cost something is still recorded (managed: what the credit was charged).
+        if (err instanceof DataForSeoError && err.charge) {
+          await store.record({ hash: null, endpoint: c.endpoint, response: err.envelope ?? { error: err.message }, ...err.charge, at: deps.now() })
         }
         throw err
       }
+      const { envelope, costUsd, chargedEur } = sent
       try {
         checkTasks(c.endpoint, envelope, c.okTaskCodes ?? [OK])
       } catch (err) {
-        await store.record({ hash: null, endpoint: c.endpoint, response: envelope, costUsd: envelope.cost, at: deps.now() })
+        await store.record({ hash: null, endpoint: c.endpoint, response: envelope, costUsd, chargedEur, at: deps.now() })
         throw err
       }
-      await store.record({ hash, endpoint: c.endpoint, response: envelope, costUsd: envelope.cost, at: deps.now() })
+      await store.record({ hash, endpoint: c.endpoint, response: envelope, costUsd, chargedEur, at: deps.now() })
       return envelope
     },
   }

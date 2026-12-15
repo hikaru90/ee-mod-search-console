@@ -25,6 +25,22 @@ plan, every write tool refuses with the plan's `plan_limit` before it starts, an
 not run. Reads keep working and the disconnects stay open, so a company that goes back to Free keeps its
 numbers and can take its accounts out. Needs core-api ^1.8.0.
 
+## DataForSEO: two ways in
+
+The Keywords tab reaches DataForSEO in one of two modes (`dfs_connection.mode`):
+
+- `own`: the company's DataForSEO API login (`search_console.dataforseo_connect`). DataForSEO bills the
+  company; the monthly limit and spend are in USD. The only way on a self-hosted server.
+- `managed`: eigenEnterprise's data account (`search_console.dataforseo_use_managed`, decision S8). Each
+  request goes through eigenEnterprise Cloud (`hostedDataForSeoOf(ctx)`, core-api ^1.9.0) and is billed
+  from the company's prepaid credit at DataForSEO's price + 20 %; the limit and spend are in EUR as
+  charged. Switching offers a €10 monthly limit the admin confirms or changes (enough for research, the
+  monthly refresh of a few hundred targets and daily ranks of about 100 targets at depth 10).
+
+Either way nothing runs without the mode's monthly limit (decision S6). Every paid button shows its
+estimate first, from the one price table in `dataforseo/prices.ts` (DataForSEO's documented prices and
+the date they were checked); `search_console.dataforseo_prices` gives the same to the CLI and the agent.
+
 ## Run the gate
 
 ```sh

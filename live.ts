@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SearchConsoleDeps } from './tools'
 import {
   decisionsOf,
+  hostedDataForSeoOf,
   oauthOf,
   secretsOf,
   type DecisionKindSpec,
@@ -24,8 +25,9 @@ import { SITE_EDIT_TASK } from './keyword-plan/site-edit'
 import { createDataForSeoClient, type Credentials } from './dataforseo/api'
 import { PgDfsStore } from './dataforseo/db-store'
 import { createDfsGateway } from './dataforseo/gateway'
+import { createManagedClient, createModeClient } from './dataforseo/managed'
 import type { DfsDeps } from './dataforseo/tools'
-import { DFS_CREDENTIALS_SECRET } from './dataforseo/types'
+import { DFS_CREDENTIALS_SECRET, type DfsOwnConnection } from './dataforseo/types'
 import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } from './types'
 
 /**
@@ -43,8 +45,10 @@ import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } f
  *    (`ctx.registry.execute`: their permission, their approval, their name on the commit);
  *  - personCall: a member as a registry caller with their real roles (`ctx.people.members()`), for the tick;
  *  - API clients read with the grant's access token (refreshed by the host) or the opened Bing key;
- *  - DataForSEO (dataforseo/): its tables on the same connection, its login + password sealed by the
- *    host like the Bing key, every request through the spending guard (dataforseo/gateway.ts).
+ *  - DataForSEO (dataforseo/): its tables on the same connection; each request the stored connection's
+ *    way: the company's own login + password (sealed by the host like the Bing key) or eigenEnterprise's
+ *    data account (`hostedDataForSeoOf(ctx)`, the host holds the box's token; billed from the credit);
+ *    every request through the spending guard (dataforseo/gateway.ts).
  */
 
 type Bound = { ctx: OfficialModuleContext; db: () => ReturnType<OfficialModuleContext['data']['db']>; oauth: ModuleOAuthClient; secrets: ModuleSecrets; decisions: ModuleDecisions }
@@ -129,24 +133,33 @@ function keywordPlanEngines(ctx: OfficialModuleContext, decisions: ModuleDecisio
 /** DataForSEO's live endpoints answer within seconds; the AI ones can take a minute or more. */
 const dfsFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(180_000) })
 
-/** DataForSEO's wiring (dataforseo/tools.ts DfsDeps): its store, the stored login opened per request, the gateway. */
+/**
+ * DataForSEO's wiring (dataforseo/tools.ts DfsDeps): its store, the gateway over one client that sends
+ * each request the stored connection's way (the own login opened per request, or eigenEnterprise's
+ * data account through the host), and the host's hosted DataForSEO for its availability and price.
+ */
 export async function dataForSeoDeps(): Promise<DfsDeps> {
-  const { db, secrets } = wired()
+  const { ctx, db, secrets } = wired()
   const sql = db()
   const dfs = new PgDfsStore(sql)
   const sealer = () => secrets.sealer(SEARCH_CONSOLE_MODULE_ID)
-  const stored = async (): Promise<Credentials> => {
-    const c = await dfs.connection()
-    if (!c) throw new Error('DataForSEO is not connected (search_console.dataforseo_connect)')
-    const opened = JSON.parse((await sealer()).open(DFS_CREDENTIALS_SECRET, c.credentialsSealed)) as Partial<Credentials>
-    if (typeof opened.login !== 'string' || typeof opened.password !== 'string') throw new Error('The stored DataForSEO login is unreadable: connect DataForSEO again (search_console.dataforseo_connect)')
-    return { login: opened.login, password: opened.password }
+  const opened = async (c: DfsOwnConnection): Promise<Credentials> => {
+    const creds = JSON.parse((await sealer()).open(DFS_CREDENTIALS_SECRET, c.credentialsSealed)) as Partial<Credentials>
+    if (typeof creds.login !== 'string' || typeof creds.password !== 'string') throw new Error('The stored DataForSEO login is unreadable: connect DataForSEO again (search_console.dataforseo_connect)')
+    return { login: creds.login, password: creds.password }
   }
   const now = () => new Date()
+  const hosted = () => hostedDataForSeoOf(ctx)
+  const client = createModeClient({
+    store: dfs,
+    own: (c) => createDataForSeoClient(() => opened(c), dfsFetch),
+    managed: () => createManagedClient(hosted),
+  })
   return {
     now,
     dfs,
-    gateway: createDfsGateway({ client: createDataForSeoClient(stored, dfsFetch), store: dfs, now }),
+    gateway: createDfsGateway({ client, store: dfs, now }),
+    hosted,
     clientWith: (c) => createDataForSeoClient(() => c, dfsFetch),
     sealCredentials: async (c) => (await sealer()).seal(DFS_CREDENTIALS_SECRET, JSON.stringify({ login: c.login, password: c.password })),
     search: new PgSearchConsoleStore(sql),

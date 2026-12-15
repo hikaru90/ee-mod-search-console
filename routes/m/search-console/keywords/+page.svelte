@@ -3,9 +3,12 @@
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
   import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, resolve, Textarea, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import BuyCredit from '../../../../components/buy-credit.svelte'
   import KeywordTable from '../../../../components/keyword-table.svelte'
   import SeoTabs from '../../../../components/seo-tabs.svelte'
   import { DFS_LOCATIONS, dfsMessages } from '../../../../dataforseo/messages'
+  import { chargeRate, charged, geoMonthUsd, numbersUsd, ranksMonthUsd, researchUsd, type ChargeRate } from '../../../../dataforseo/prices'
+  import { DEFAULT_RESEARCH_IDEAS, limitOf, MAX_SEEDS, type DfsCurrency } from '../../../../dataforseo/types'
   import { searchConsoleMessages } from '../../../../messages'
   import type { actions, load } from './+page.server'
 
@@ -13,6 +16,9 @@
    * SEO → Keywords (DataForSEO): find keywords around a few search terms, see how often each is searched
    * and how hard it is, and decide which ones the company targets. Every number and button is a
    * search_console.* tool (keyword_research, keywords, keywords_decide, keywords_add, plan_start, geo_*).
+   * Every paid button shows its estimate before the click, in the connection's money (dataforseo_prices:
+   * EUR as the credit is charged on eigenEnterprise's data account, USD on the company's own login); a used-up
+   * credit shows "Buy credit" instead of an error.
    */
   let { data, form }: PageProps<typeof load, typeof actions> = $props()
 
@@ -44,7 +50,36 @@
 
   const failure = $derived(form && 'error' in form ? form : null)
   const s = $derived(data.dfs.settings)
-  const ready = $derived(data.dfs.connected && s.monthlyLimitUsd !== null)
+  const mode = $derived(data.dfs.mode)
+  /** The monthly limit of the connection's mode (USD own, EUR managed). */
+  const limit = $derived(mode === null ? null : limitOf(s, mode))
+  const ready = $derived(data.dfs.connected && limit !== null)
+
+  // ── Money: estimates before the click (dataforseo/prices.ts), spend in the mode's money ──
+  const offer = $derived(data.prices?.managed ?? null)
+  /** Own login: USD at DataForSEO's price; managed: EUR at the Cloud's markup × rate (none while the Cloud gives no price). */
+  const rate = $derived<ChargeRate | null>(mode === null ? null : chargeRate(mode, offer !== null && offer.available === true ? offer : null))
+  const money = (n: number, currency: DfsCurrency) => new Intl.NumberFormat(uiLocale(), { style: 'currency', currency }).format(n)
+  const cost = (usd: number, r: ChargeRate) => money(charged(usd, r), r.currency)
+  const researchEstimate = $derived(
+    rate ? { amount: cost(researchUsd(DEFAULT_RESEARCH_IDEAS, 0).ideas, rate), most: cost(researchUsd(DEFAULT_RESEARCH_IDEAS, MAX_SEEDS).most, rate) } : null,
+  )
+  /** A typed list's length ("a, b" → 2), as the action splits it: structure, not meaning. */
+  const listCount = (v: FormDataEntryValue | null, sep: RegExp) => (typeof v === 'string' ? v.split(sep).filter((x) => x.trim().length > 0).length : 0)
+  let addCount = $state(0)
+  const addEstimate = $derived(rate ? cost(numbersUsd(Math.max(1, addCount)), rate) : null)
+  let questionCount = $state<number | null>(null)
+  const geoCount = $derived(questionCount ?? data.questions.length)
+  const geoEstimate = $derived(rate && s.geoEngines.length > 0 ? cost(geoMonthUsd(geoCount, s.geoEngines), rate) : null)
+  /** Targets' daily ranks for a month, for the decide bar's Target (only with rank tracking on). */
+  const rankEstimate = $derived(rate && s.trackRanks ? (n: number) => cost(ranksMonthUsd(n, s.rankDepth), rate) : null)
+  const spendLine = $derived(
+    mode === 'managed' && limit !== null
+      ? m.dfs_spend_charged({ spent: money(data.dfs.monthToDateEur, 'EUR'), limit: money(limit, 'EUR') })
+      : limit !== null
+        ? m.dfs_spend({ spent: usd(data.dfs.monthToDateUsd), limit: usd(limit) })
+        : null,
+  )
   /** Where research asks, in words: the country and language names of the settings' codes. */
   const where = $derived.by(() => {
     if (s.locationCode === null || s.languageCode === null) return null
@@ -56,7 +91,13 @@
   const failedRuns = $derived(
     Object.entries(data.dfs.lastRuns)
       .filter(([, r]) => !r.ok)
-      .map(([job, r]) => ({ job: job as keyof typeof JOB, error: r.error ?? '' })),
+      .map(([job, r]) => ({ job: job as keyof typeof JOB, error: r.error ?? '', reason: r.reason })),
+  )
+  /** The credit is used up (a click, a background job, or the Cloud says so now): one "Buy credit", no error. */
+  const outOfCredit = $derived(
+    failure?.reason === 'out_of_credit' ||
+      failedRuns.some((r) => r.reason === 'out_of_credit') ||
+      (mode === 'managed' && offer !== null && offer.available === false && offer.code === 'out_of_credit'),
   )
   let researching = $state(false)
   const filterHref = (status: string) => `?${new URLSearchParams({ status, ...(data.researchId !== null ? { research: String(data.researchId) } : {}), ...(data.site ? { site: data.site } : {}) }).toString()}`
@@ -85,8 +126,17 @@
 
   <SeoTabs current="keywords" />
 
-  {#if failure}
+  {#if outOfCredit}
+    <BuyCredit class="mt-5" />
+  {/if}
+  {#if failure && failure.reason !== 'out_of_credit'}
     <ErrorNotice class="mt-5 text-xs" error={failure.error} agent={failure.agent ?? null} attempted={ATTEMPTED[failure.action as keyof typeof ATTEMPTED]()} />
+  {/if}
+  {#if data.admin && mode === 'managed' && offer && offer.available === false && offer.code !== 'out_of_credit'}
+    <p class="mt-5 text-xs text-destructive" role="status">{m.dfs_managed_unavailable({ reason: offer.reason })}</p>
+  {/if}
+  {#if data.pricesError}
+    <ErrorNotice class="mt-5 text-xs" error={data.pricesError.error} agent={data.pricesError.agent} attempted={m.dfs_attempted_prices()} />
   {/if}
 
   {#if !ready}
@@ -110,8 +160,8 @@
           <h2 class="text-base font-medium">{m.dfs_research_title()}</h2>
           <p class="text-sm text-muted-foreground">{m.dfs_research_help()}</p>
         </div>
-        {#if s.monthlyLimitUsd !== null}
-          <span class="text-xs text-muted-foreground tabular-nums" data-testid="dfs-spend">{m.dfs_spend({ spent: usd(data.dfs.monthToDateUsd), limit: usd(s.monthlyLimitUsd) })}</span>
+        {#if spendLine}
+          <span class="text-xs text-muted-foreground tabular-nums" data-testid="dfs-spend">{spendLine}</span>
         {/if}
       </div>
       {#if where}
@@ -137,7 +187,9 @@
           <Button type="submit" class="h-10" disabled={researching} data-testid="dfs-research-start">{m.dfs_research_start()}</Button>
         </form>
         <p class="text-xs text-muted-foreground">
-          {m.dfs_research_where(where)} · <a href={settingsHref} class="underline-offset-2 hover:underline">{sc.search_console_settings()}</a>
+          {m.dfs_research_where(where)}
+          {#if researchEstimate}· <span class="tabular-nums" data-testid="dfs-research-estimate">{m.dfs_estimate_research(researchEstimate)}</span>{/if}
+          · <a href={settingsHref} class="underline-offset-2 hover:underline">{sc.search_console_settings()}</a>
         </p>
       {:else}
         <p class="text-sm text-muted-foreground">
@@ -163,7 +215,7 @@
     </section>
   {/if}
 
-  {#each failedRuns as f (f.job)}
+  {#each failedRuns.filter((r) => r.reason !== 'out_of_credit') as f (f.job)}
     <p class="mt-4 text-xs text-destructive [overflow-wrap:anywhere]" role="status">{m.dfs_last_run_failed({ job: JOB[f.job]?.() ?? f.job, error: f.error })}</p>
   {/each}
 
@@ -202,7 +254,7 @@
         <p class="px-4 py-10 text-center text-sm text-muted-foreground">{EMPTY[data.filter]()}</p>
       {:else}
         {#key `${data.filter}|${data.researchId}`}
-          <KeywordTable rows={data.keywords} status={data.filter} admin={data.admin} planSite={data.site} />
+          <KeywordTable rows={data.keywords} status={data.filter} admin={data.admin} planSite={data.site} {rankEstimate} />
         {/key}
       {/if}
     </section>
@@ -211,11 +263,19 @@
   {#if data.admin && data.dfs.connected}
     <section class="mt-6 space-y-3 rounded-2xl border border-border bg-card p-5" data-testid="dfs-add">
       <h2 class="text-base font-medium">{m.dfs_add_title()}</h2>
-      <form method="post" action="?/add" class="flex flex-wrap items-center gap-2" use:enhance>
+      <form
+        method="post"
+        action="?/add"
+        class="flex flex-wrap items-center gap-2"
+        use:enhance
+        oninput={(e) => (addCount = listCount(new FormData(e.currentTarget).get('keywords'), /[,\n]/))}>
         <Input name="keywords" required autocomplete="off" aria-label={m.dfs_add_label()} placeholder={m.dfs_add_placeholder()} class="h-10 min-w-0 flex-1" data-testid="dfs-add-keywords" />
         <Button type="submit" variant="outline" class="h-10" data-testid="dfs-add-start">{m.dfs_add_start()}</Button>
       </form>
-      <p class="text-xs text-muted-foreground">{m.dfs_add_note()}</p>
+      <p class="text-xs text-muted-foreground">
+        {m.dfs_add_note()}
+        {#if addEstimate}<span class="tabular-nums" data-testid="dfs-add-estimate">{m.dfs_estimate_add({ amount: addEstimate })}</span>{/if}
+      </p>
     </section>
   {/if}
 
@@ -252,7 +312,12 @@
         {#if data.latestWeek}<p class="text-xs text-muted-foreground">{data.latestWeek}</p>{/if}
       {/if}
       {#if data.admin && data.dfs.connected}
-        <form method="post" action="?/geo" class="space-y-2" use:enhance>
+        <form
+          method="post"
+          action="?/geo"
+          class="space-y-2"
+          use:enhance
+          oninput={(e) => (questionCount = listCount(new FormData(e.currentTarget).get('questions'), /\n/))}>
           <Textarea
             name="questions"
             rows={4}
@@ -261,6 +326,7 @@
             value={data.questions.map((q) => q.question).join('\n')}
             data-testid="dfs-geo-questions" />
           <Button type="submit" size="sm" variant="outline" data-testid="dfs-geo-save">{m.dfs_geo_save()}</Button>
+          {#if geoEstimate}<span class="ml-2 text-xs text-muted-foreground tabular-nums" data-testid="dfs-geo-estimate">{m.dfs_estimate_geo_month({ amount: geoEstimate, n: geoCount })}</span>{/if}
           {#if form && 'ok' in form && form.action === 'geo'}<span class="ml-2 text-xs text-muted-foreground" role="status">{m.dfs_saved()}</span>{/if}
         </form>
       {/if}

@@ -1,12 +1,14 @@
 import { error, redirect } from '@sveltejs/kit'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
-import type { DfsStatus, GeoQuestionItem, KeywordItem, ResearchItem } from '../../../../dataforseo/tools'
-import { act, field, member, run, type Status } from '../../../../page-server'
+import type { PageErrorReport } from 'eigen-sdk/official'
+import type { DfsPrices, DfsStatus, GeoQuestionItem, KeywordItem, ResearchItem } from '../../../../dataforseo/tools'
+import { act, field, listingFailed, member, run, type Status } from '../../../../page-server'
 import { SEARCH_CONSOLE_PAGE } from '../../../../types'
 
 /**
- * /m/search-console/keywords (SEO → Keywords): keyword research on the company's own DataForSEO account
- * and the decision which keywords to rank for. Find keywords (search_console.keyword_research), see
+ * /m/search-console/keywords (SEO → Keywords): keyword research on DataForSEO (the company's own login, or
+ * eigenEnterprise's data account billed from the credit) and the decision which keywords to rank for. Every
+ * paid button shows its estimate first (admins: search_console.dataforseo_prices, in the mode's money). Find keywords (search_console.keyword_research), see
  * each one's monthly searches, difficulty, cost per click and what Search Console already reports for it,
  * mark them Target / Dismiss (search_console.keywords_decide), add targets by name
  * (search_console.keywords_add), plan a site change for a target (search_console.plan_start), and the
@@ -36,6 +38,17 @@ export const load = (async ({ locals, url }) => {
   const researchId = researchParam === null ? null : Number(researchParam)
   if (researchId !== null && !Number.isInteger(researchId)) error(400, `Unknown research "${researchParam}".`)
 
+  // What paid buttons cost, for the admins who press them (asks the Cloud; a failure is shown, not a crash).
+  let prices: DfsPrices | null = null
+  let pricesError: PageErrorReport | null = null
+  if (admin && dfs.connected) {
+    try {
+      prices = await run<DfsPrices>(ctx, 'search_console.dataforseo_prices', {})
+    } catch (err) {
+      pricesError = listingFailed('Reading the DataForSEO prices', 'search_console.dataforseo_prices', err)
+    }
+  }
+
   const [list, researches, questions, results] = await Promise.all([
     run<{ searchConsole: { siteUrl: string; from: string; to: string } | null; keywords: KeywordItem[] }>(ctx, 'search_console.keywords', {
       status: 'all',
@@ -62,6 +75,8 @@ export const load = (async ({ locals, url }) => {
   return {
     admin,
     dfs,
+    prices,
+    pricesError,
     site,
     googleSites,
     searchConsole: list.searchConsole,

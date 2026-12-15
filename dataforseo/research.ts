@@ -133,10 +133,20 @@ export async function research(
     ...[...found].filter(([k]) => !input.seeds.includes(k)).map(([keyword, metrics]) => ({ ...input.place, keyword, metrics })),
   ]
   const rows = await d.store.upsertKeywords(list, { status: 'idea', by: input.by, at })
-  // What this research paid: the month's recorded spend before and after (answers already stored cost nothing).
-  const costUsd = (await d.store.spendSince(monthStart(at))) - spentBefore
+  // What this research paid: the month's recorded spend before and after (answers already stored cost nothing):
+  // DataForSEO's price, and what the credit was charged (managed; 0 on the company's own account).
+  const spentAfter = await d.store.spendSince(monthStart(at))
+  const round6 = (n: number) => Math.round(n * 1e6) / 1e6
   const r = await d.store.addResearch(
-    { seeds: input.seeds, ...input.place, requestedBy: input.by, at, found: rows.length, costUsd: Math.round(costUsd * 1e6) / 1e6 },
+    {
+      seeds: input.seeds,
+      ...input.place,
+      requestedBy: input.by,
+      at,
+      found: rows.length,
+      costUsd: round6(spentAfter.costUsd - spentBefore.costUsd),
+      chargedEur: round6(spentAfter.chargedEur - spentBefore.chargedEur),
+    },
     rows.map((x) => x.id),
   )
   return { research: r, keywords: rows }

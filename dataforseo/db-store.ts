@@ -22,6 +22,7 @@ import {
   type ResearchRow,
   type RunRecord,
   type SerpTaskRow,
+  type Spend,
   type SpendLine,
 } from './types'
 
@@ -68,7 +69,7 @@ const toKeyword = (r: KeywordDbRow): KeywordRow => ({
   metricsAt: r.metrics_at,
 })
 
-type ResearchDbRow = { id: number; seeds: string[]; location_code: number; language_code: string; requested_by: string; at: Date; found: number; cost_usd: number }
+type ResearchDbRow = { id: number; seeds: string[]; location_code: number; language_code: string; requested_by: string; at: Date; found: number; cost_usd: number; charged_eur: number }
 const toResearch = (r: ResearchDbRow): ResearchRow => ({
   id: r.id,
   seeds: r.seeds,
@@ -78,6 +79,7 @@ const toResearch = (r: ResearchDbRow): ResearchRow => ({
   at: r.at,
   found: r.found,
   costUsd: r.cost_usd,
+  chargedEur: r.charged_eur,
 })
 
 type QuestionDbRow = { id: number; question: string; location_code: number; language_code: string; active: boolean }
@@ -87,16 +89,22 @@ export class PgDfsStore implements DfsStore {
   constructor(private readonly sql: postgres.Sql) {}
 
   async connection(): Promise<DfsConnection | null> {
-    const [r] = await this.sql<{ login: string; credentials_sealed: string; connected_by: string; connected_at: Date }[]>`
-      SELECT login, credentials_sealed, connected_by, connected_at FROM dfs_connection WHERE id = 1`
-    return r ? { login: r.login, credentialsSealed: r.credentials_sealed, connectedBy: r.connected_by, connectedAt: r.connected_at } : null
+    const [r] = await this.sql<{ mode: string; login: string | null; credentials_sealed: string | null; connected_by: string; connected_at: Date }[]>`
+      SELECT mode, login, credentials_sealed, connected_by, connected_at FROM dfs_connection WHERE id = 1`
+    if (!r) return null
+    if (r.mode === 'managed') return { mode: 'managed', connectedBy: r.connected_by, connectedAt: r.connected_at }
+    // The table's CHECK ties a login to `own`; anything else is a row this code does not know.
+    if (r.mode !== 'own' || r.login === null || r.credentials_sealed === null) throw new Error(`dfs_connection: a row in mode ${r.mode} without its login`)
+    return { mode: 'own', login: r.login, credentialsSealed: r.credentials_sealed, connectedBy: r.connected_by, connectedAt: r.connected_at }
   }
 
   async setConnection(c: DfsConnection) {
+    const login = c.mode === 'own' ? c.login : null
+    const sealed = c.mode === 'own' ? c.credentialsSealed : null
     await this.sql`
-      INSERT INTO dfs_connection (id, login, credentials_sealed, connected_by, connected_at)
-      VALUES (1, ${c.login}, ${c.credentialsSealed}, ${c.connectedBy}, ${c.connectedAt})
-      ON CONFLICT (id) DO UPDATE SET login = EXCLUDED.login, credentials_sealed = EXCLUDED.credentials_sealed,
+      INSERT INTO dfs_connection (id, mode, login, credentials_sealed, connected_by, connected_at)
+      VALUES (1, ${c.mode}, ${login}, ${sealed}, ${c.connectedBy}, ${c.connectedAt})
+      ON CONFLICT (id) DO UPDATE SET mode = EXCLUDED.mode, login = EXCLUDED.login, credentials_sealed = EXCLUDED.credentials_sealed,
         connected_by = EXCLUDED.connected_by, connected_at = EXCLUDED.connected_at`
   }
 
@@ -108,6 +116,7 @@ export class PgDfsStore implements DfsStore {
     const [r] = await this.sql<
       {
         monthly_limit_usd: number | null
+        monthly_limit_eur: number | null
         target_domain: string | null
         location_code: number | null
         language_code: string | null
@@ -118,11 +127,12 @@ export class PgDfsStore implements DfsStore {
         updated_by: string | null
         updated_at: Date | null
       }[]
-    >`SELECT monthly_limit_usd::float8, target_domain, location_code, language_code, track_ranks, rank_depth, geo_engines,
+    >`SELECT monthly_limit_usd::float8, monthly_limit_eur::float8, target_domain, location_code, language_code, track_ranks, rank_depth, geo_engines,
         llm_responses_model, updated_by, updated_at FROM dfs_settings WHERE id = 1`
     if (!r) return { ...DEFAULT_DFS_SETTINGS }
     return {
       monthlyLimitUsd: r.monthly_limit_usd,
+      monthlyLimitEur: r.monthly_limit_eur,
       targetDomain: r.target_domain,
       locationCode: r.location_code,
       languageCode: r.language_code,
@@ -137,11 +147,11 @@ export class PgDfsStore implements DfsStore {
 
   async saveSettings(s: DfsSettings) {
     await this.sql`
-      INSERT INTO dfs_settings (id, monthly_limit_usd, target_domain, location_code, language_code, track_ranks, rank_depth, geo_engines,
+      INSERT INTO dfs_settings (id, monthly_limit_usd, monthly_limit_eur, target_domain, location_code, language_code, track_ranks, rank_depth, geo_engines,
         llm_responses_model, updated_by, updated_at)
-      VALUES (1, ${s.monthlyLimitUsd}, ${s.targetDomain}, ${s.locationCode}, ${s.languageCode}, ${s.trackRanks}, ${s.rankDepth},
+      VALUES (1, ${s.monthlyLimitUsd}, ${s.monthlyLimitEur}, ${s.targetDomain}, ${s.locationCode}, ${s.languageCode}, ${s.trackRanks}, ${s.rankDepth},
         ${this.sql.array(s.geoEngines)}::text[], ${s.llmResponsesModel}, ${s.updatedBy}, ${s.updatedAt})
-      ON CONFLICT (id) DO UPDATE SET monthly_limit_usd = EXCLUDED.monthly_limit_usd, target_domain = EXCLUDED.target_domain,
+      ON CONFLICT (id) DO UPDATE SET monthly_limit_usd = EXCLUDED.monthly_limit_usd, monthly_limit_eur = EXCLUDED.monthly_limit_eur, target_domain = EXCLUDED.target_domain,
         location_code = EXCLUDED.location_code, language_code = EXCLUDED.language_code, track_ranks = EXCLUDED.track_ranks,
         rank_depth = EXCLUDED.rank_depth, geo_engines = EXCLUDED.geo_engines, llm_responses_model = EXCLUDED.llm_responses_model,
         updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`
@@ -187,9 +197,9 @@ export class PgDfsStore implements DfsStore {
     return r ? r.response : null
   }
 
-  async record(e: { hash: string | null; endpoint: string; response: unknown; costUsd: number; at: Date }) {
+  async record(e: { hash: string | null; endpoint: string; response: unknown; costUsd: number; chargedEur: number | null; at: Date }) {
     await this.sql.begin(async (tx) => {
-      await tx`INSERT INTO dfs_spend (endpoint, cost_usd, at) VALUES (${e.endpoint}, ${e.costUsd}, ${e.at})`
+      await tx`INSERT INTO dfs_spend (endpoint, cost_usd, charged_eur, at) VALUES (${e.endpoint}, ${e.costUsd}, ${e.chargedEur}, ${e.at})`
       if (e.hash !== null) {
         await tx`
           INSERT INTO dfs_raw (hash, endpoint, response, cost_usd, at)
@@ -199,16 +209,22 @@ export class PgDfsStore implements DfsStore {
     })
   }
 
-  async spendSince(since: Date) {
-    const [r] = await this.sql<{ total: number }[]>`SELECT COALESCE(sum(cost_usd), 0)::float8 AS total FROM dfs_spend WHERE at >= ${since}`
-    return r?.total ?? 0
+  async spendSince(since: Date): Promise<Spend> {
+    const [r] = await this.sql<Spend[]>`
+      SELECT COALESCE(sum(cost_usd), 0)::float8 AS "costUsd",
+        COALESCE(sum(cost_usd) FILTER (WHERE charged_eur IS NULL), 0)::float8 AS "ownUsd",
+        COALESCE(sum(charged_eur), 0)::float8 AS "chargedEur"
+      FROM dfs_spend WHERE at >= ${since}`
+    if (!r) throw new Error('dfs_spend: the sum returned no row')
+    return { costUsd: r.costUsd, ownUsd: r.ownUsd, chargedEur: r.chargedEur }
   }
 
   async spendByEndpoint(since: Date, until: Date | null): Promise<SpendLine[]> {
     return this.sql<SpendLine[]>`
-      SELECT endpoint, count(*)::int AS requests, sum(cost_usd)::float8 AS "costUsd"
+      SELECT endpoint, CASE WHEN charged_eur IS NULL THEN 'own' ELSE 'managed' END AS mode, count(*)::int AS requests,
+        sum(cost_usd)::float8 AS "costUsd", sum(charged_eur)::float8 AS "chargedEur"
       FROM dfs_spend WHERE at >= ${since} ${until ? this.sql`AND at < ${until}` : this.sql``}
-      GROUP BY endpoint ORDER BY endpoint COLLATE "C"`.then((rows) => rows.map((r) => ({ ...r })))
+      GROUP BY 1, 2 ORDER BY endpoint COLLATE "C", 2`.then((rows) => rows.map((r) => ({ ...r })))
   }
 
   async upsertKeywords(list: Array<Place & { keyword: string; metrics: KeywordMetrics | null }>, opts: { status: KeywordStatus; by: string | null; at: Date }) {
@@ -307,9 +323,9 @@ export class PgDfsStore implements DfsStore {
   async addResearch(r: Omit<ResearchRow, 'id'>, keywordIds: number[]) {
     return this.sql.begin(async (tx) => {
       const [row] = await tx<ResearchDbRow[]>`
-        INSERT INTO dfs_research (seeds, location_code, language_code, requested_by, at, found, cost_usd)
-        VALUES (${tx.array(r.seeds)}::text[], ${r.locationCode}, ${r.languageCode}, ${r.requestedBy}, ${r.at}, ${r.found}, ${r.costUsd})
-        RETURNING id::int, seeds, location_code, language_code, requested_by, at, found, cost_usd`
+        INSERT INTO dfs_research (seeds, location_code, language_code, requested_by, at, found, cost_usd, charged_eur)
+        VALUES (${tx.array(r.seeds)}::text[], ${r.locationCode}, ${r.languageCode}, ${r.requestedBy}, ${r.at}, ${r.found}, ${r.costUsd}, ${r.chargedEur})
+        RETURNING id::int, seeds, location_code, language_code, requested_by, at, found, cost_usd, charged_eur`
       if (!row) throw new Error('dfs_research: insert returned no row')
       const links = [...new Set(keywordIds)].map((keyword_id) => ({ research_id: row.id, keyword_id }))
       if (links.length > 0) await tx`INSERT INTO dfs_research_keyword ${tx(links)}`
@@ -319,7 +335,7 @@ export class PgDfsStore implements DfsStore {
 
   async researches(limit: number) {
     const rows = await this.sql<ResearchDbRow[]>`
-      SELECT id::int, seeds, location_code, language_code, requested_by, at, found, cost_usd
+      SELECT id::int, seeds, location_code, language_code, requested_by, at, found, cost_usd, charged_eur
       FROM dfs_research ORDER BY at DESC, id DESC LIMIT ${limit}`
     return rows.map(toResearch)
   }

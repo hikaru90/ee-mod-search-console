@@ -1,6 +1,9 @@
 /**
- * DataForSEO inside the SEO module (plan/phase-seo-modules.md §3.2): the outside view of search, on the
- * company's own DataForSEO account (its API login and password, sealed by the host). Ported from the
+ * DataForSEO inside the SEO module (plan/phase-seo-modules.md §3.2, §3.3): the outside view of search,
+ * either on the company's own DataForSEO account (mode `own`: its API login and password, sealed by the
+ * host) or on eigenEnterprise's DataForSEO account (mode `managed`, decision S8: every request goes
+ * through eigenEnterprise Cloud via the host's `hostedDataForSeoOf(ctx)` and is billed from the
+ * company's prepaid credit at DataForSEO's price + the AI markup, in EUR). Ported from the
  * never-published hub module `company-modules/dataforseo` (core repo) and reshaped around what the owner
  * needs first (2026-12-15): "deciding for which [keywords] we want to rank and what the search volume
  * is", ranks second.
@@ -25,9 +28,11 @@ export const DFS_CREDENTIALS_SECRET = 'dataforseo-credentials'
 export const DFS_TOOL_NAMES = [
   'search_console.dataforseo_status',
   'search_console.dataforseo_connect',
+  'search_console.dataforseo_use_managed',
   'search_console.dataforseo_disconnect',
   'search_console.dataforseo_settings_set',
   'search_console.dataforseo_spend',
+  'search_console.dataforseo_prices',
   'search_console.dataforseo_run_now',
   'search_console.keyword_research',
   'search_console.keyword_researches',
@@ -39,6 +44,16 @@ export const DFS_TOOL_NAMES = [
   'search_console.geo_questions_set',
   'search_console.geo_results',
 ] as const
+
+/**
+ * Whose DataForSEO account answers: `own` = the company's API login (DataForSEO bills the company,
+ * amounts in USD); `managed` = eigenEnterprise's account through the Cloud, billed from the credit (EUR as
+ * charged). The money of a mode is its own: its limit, its spend.
+ */
+export const DFS_MODES = ['own', 'managed'] as const
+export type DfsMode = (typeof DFS_MODES)[number]
+export type DfsCurrency = 'USD' | 'EUR'
+export const currencyOf = (mode: DfsMode): DfsCurrency => (mode === 'managed' ? 'EUR' : 'USD')
 
 /** What a person decides about a keyword; research finds `idea`s. */
 export const KEYWORD_STATUSES = ['idea', 'target', 'dismissed'] as const
@@ -59,6 +74,14 @@ export type DfsJob = (typeof DFS_JOBS)[number]
 export const RANK_ENGINE = 'google_organic_desktop'
 
 export const MAX_MONTHLY_LIMIT_USD = 10_000
+export const MAX_MONTHLY_LIMIT_EUR = 10_000
+/**
+ * The monthly limit offered when a company switches to eigenEnterprise's data account (the admin confirms
+ * or changes it; decision S6 still holds: nothing runs without one). €10 covers research, the monthly
+ * refresh of a few hundred targets and daily ranks of about 100 targets at depth 10 with room to spare
+ * (dataforseo/prices.ts), and stops a runaway GEO list early.
+ */
+export const DEFAULT_MANAGED_LIMIT_EUR = 10
 export const MAX_SEEDS = 20
 export const MAX_RESEARCH_IDEAS = 300
 export const DEFAULT_RESEARCH_IDEAS = 100
@@ -78,7 +101,10 @@ export const RETRY_AFTER_MS = 60 * 60 * 1000
 export type Place = { locationCode: number; languageCode: string }
 
 export type DfsSettings = {
+  /** The monthly limit on the company's own account (USD, as DataForSEO bills it); null: nothing runs in `own`. */
   monthlyLimitUsd: number | null
+  /** The monthly limit on eigenEnterprise's account (EUR, as the credit is charged); null: nothing runs in `managed`. */
+  monthlyLimitEur: number | null
   /** example.com: ranks and AI citations on it or a subdomain count as ours. */
   targetDomain: string | null
   locationCode: number | null
@@ -94,6 +120,7 @@ export type DfsSettings = {
 
 export const DEFAULT_DFS_SETTINGS: DfsSettings = {
   monthlyLimitUsd: null,
+  monthlyLimitEur: null,
   targetDomain: null,
   locationCode: null,
   languageCode: null,
@@ -105,10 +132,31 @@ export const DEFAULT_DFS_SETTINGS: DfsSettings = {
   updatedAt: null,
 }
 
-/** The company's DataForSEO API login (shown) and its login + password sealed by the host. */
-export type DfsConnection = { login: string; credentialsSealed: string; connectedBy: string; connectedAt: Date }
+/**
+ * The DataForSEO connection: the company's own API login (shown) with its login + password sealed by the
+ * host, or eigenEnterprise's account (no login stored; the host holds the box's token).
+ */
+export type DfsOwnConnection = { mode: 'own'; login: string; credentialsSealed: string; connectedBy: string; connectedAt: Date }
+export type DfsManagedConnection = { mode: 'managed'; connectedBy: string; connectedAt: Date }
+export type DfsConnection = DfsOwnConnection | DfsManagedConnection
 
-export type RunRecord = { startedAt: string; finishedAt: string; ok: boolean; result: Record<string, unknown> | null; error: string | null; code: string | null }
+/** The month's limit in the mode's own money (USD own, EUR managed). */
+export const limitOf = (s: Pick<DfsSettings, 'monthlyLimitUsd' | 'monthlyLimitEur'>, mode: DfsMode): number | null =>
+  mode === 'managed' ? s.monthlyLimitEur : s.monthlyLimitUsd
+
+/**
+ * `code`: the refusal's problem code; `reason`: its details' reason when it had one (spending_limit_reached,
+ * out_of_credit, …), so the Keywords tab can say what to do (absent on runs recorded before 0.7.0).
+ */
+export type RunRecord = {
+  startedAt: string
+  finishedAt: string
+  ok: boolean
+  result: Record<string, unknown> | null
+  error: string | null
+  code: string | null
+  reason?: string | null
+}
 
 export type DfsSchedule = {
   ranksDay: string | null
@@ -149,7 +197,8 @@ export type KeywordRow = Place & {
 
 export type KeywordFilter = { status?: KeywordStatus; researchId?: number; ids?: number[]; limit?: number }
 
-export type ResearchRow = Place & { id: number; seeds: string[]; requestedBy: string; at: Date; found: number; costUsd: number }
+/** `costUsd`: DataForSEO's price of what the research sent; `chargedEur`: what it took from the credit (0 on the company's own account). */
+export type ResearchRow = Place & { id: number; seeds: string[]; requestedBy: string; at: Date; found: number; costUsd: number; chargedEur: number }
 
 export type SerpTaskRow = { id: string; keywordId: number; day: string; engine: string; depth: number }
 
@@ -171,7 +220,14 @@ export type GeoCheckInput = {
 }
 export type GeoCheckRow = GeoCheckInput & { question: string; at: Date }
 
-export type SpendLine = { endpoint: string; requests: number; costUsd: number }
+/** Requests of one endpoint in one mode: DataForSEO's price (USD) and, managed, what the credit was charged (EUR; null own). */
+export type SpendLine = { endpoint: string; mode: DfsMode; requests: number; costUsd: number; chargedEur: number | null }
+
+/** Spend since a day: DataForSEO's price of every request, the part the company's own account paid (USD), the credit charged (EUR). */
+export type Spend = { costUsd: number; ownUsd: number; chargedEur: number }
+
+/** What a mode's limit is measured against: own USD, or the credit charged. */
+export const spentOf = (s: Spend, mode: DfsMode): number => (mode === 'managed' ? s.chargedEur : s.ownUsd)
 
 /**
  * DataForSEO's storage in the module's own tables (migrations/0005_dataforseo.sql). The Postgres
@@ -197,10 +253,13 @@ export type DfsStore = {
   finishRun(done: { ranksDay?: string; geoWeek?: string; collectAt?: Date; ran: DfsJob[]; outcomes: Partial<Record<DfsJob, RunRecord>> }): Promise<void>
 
   rawGet(hash: string): Promise<unknown | null>
-  /** One request's cost in dfs_spend, and its answer in dfs_raw when it has a hash. */
-  record(entry: { hash: string | null; endpoint: string; response: unknown; costUsd: number; at: Date }): Promise<void>
-  spendSince(since: Date): Promise<number>
-  /** Spend in [since, until) by endpoint (until null: up to now). */
+  /**
+   * One request's cost in dfs_spend (`chargedEur`: what the credit was charged, managed; null = the company's
+   * own account paid it), and its answer in dfs_raw when it has a hash.
+   */
+  record(entry: { hash: string | null; endpoint: string; response: unknown; costUsd: number; chargedEur: number | null; at: Date }): Promise<void>
+  spendSince(since: Date): Promise<Spend>
+  /** Spend in [since, until) by endpoint and mode, ordered by endpoint then mode (until null: up to now). */
   spendByEndpoint(since: Date, until: Date | null): Promise<SpendLine[]>
 
   /**
