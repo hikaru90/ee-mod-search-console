@@ -1,6 +1,6 @@
 {
   "$comment": "Written by the core's scripts/sdk-vendor.mjs: the core sources the UI kit reaches, copied with $lib rewritten to relative paths. Never edit; re-vendor.",
-  "commit": "6ab19a018357d7d517a7c13268bba260715d2e83",
+  "commit": "0154127f4e41f44a1d29f0f39341dcd61974aaf5",
   "files": [
     {
       "path": "official/ui/core/contracts/official-module.ts",
@@ -860,7 +860,7 @@
     {
       "path": "official/ui/core/src/lib/voice/microphone.ts",
       "source": "src/lib/voice/microphone.ts",
-      "sha256": "89bd363011797ce2bd2acb4bfb2b58e84c6a49b3185d5ac8dd26406daf5c1e59"
+      "sha256": "76bd6e82dda06be1e1fad1462eac48bdf238955a733fb97c13788a516ddeb5ba"
     },
     {
       "path": "official/ui/core/src/lib/voice/transcribe-voice-clip.ts",

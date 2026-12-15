@@ -8,11 +8,13 @@
 // itself: never read, a week old, a keyword plan waiting), the keyword plans (plans/jobs.ts: work out,
 // deploy, re-check), and DataForSEO's jobs (dataforseo/schedule.ts: rank checks, the targets' monthly
 // numbers, the weekly AI answers; nothing without a login and a monthly limit). stop() clears it.
-import { defineOfficialModule, type OfficialModuleContext } from 'eigen-sdk/official'
+// SEO is a paid feature (plan-gate.ts): without it in the company's plan, writes refuse and the tick rests.
+import { defineOfficialModule, planOf, type OfficialModuleContext } from 'eigen-sdk/official'
 import { bindSearchConsole, dataForSeoDeps, searchConsoleDeps } from './live'
 import { runDueDataForSeo } from './dataforseo/schedule'
 import { createDataForSeoTools } from './dataforseo/tools'
 import { searchConsoleManifest } from './manifest'
+import { gateWrites } from './plan-gate'
 import { runDueCrawls } from './site/crawl'
 import { runDueSyncs } from './sync/schedule'
 import { requestSiteReadings, runDeploys, runPlanJobs, runRechecks } from './plans/jobs'
@@ -27,9 +29,10 @@ function stop(): void {
   tick = null
 }
 
-/** One tick: nothing while the module is off or a pass still runs; otherwise every due property. */
-export async function searchConsoleTick(ctx: Pick<OfficialModuleContext, 'activations'>): Promise<void> {
+/** One tick: nothing while the module is off, the plan does not include SEO, or a pass still runs; otherwise every due property. */
+export async function searchConsoleTick(ctx: OfficialModuleContext): Promise<void> {
   if (running || !(await ctx.activations.get(SEARCH_CONSOLE_MODULE_ID))) return
+  if (!(await planOf(ctx).includes('seo'))) return
   running = (async () => {
     const d = await searchConsoleDeps()
     for (const o of await runDueSyncs(d)) {
@@ -73,7 +76,7 @@ export default defineOfficialModule({
   manifest: searchConsoleManifest,
   tools: (ctx: OfficialModuleContext) => {
     bindSearchConsole(ctx)
-    return [...createSearchConsoleTools(searchConsoleDeps), ...createDataForSeoTools(dataForSeoDeps)]
+    return gateWrites([...createSearchConsoleTools(searchConsoleDeps), ...createDataForSeoTools(dataForSeoDeps)], () => planOf(ctx).assertIncluded('seo'))
   },
   start: (ctx: OfficialModuleContext) => {
     bindSearchConsole(ctx)

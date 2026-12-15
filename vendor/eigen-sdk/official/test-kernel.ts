@@ -1030,3 +1030,32 @@ export function memoryBrainEntities(options: {
     },
   }
 }
+
+// ── calls on the SDK (appended, coreApi 1.7.0): bell notices (ctx.notifications) ──────────────────
+import type { HostNotifications, ModuleNoticeInput } from './notifications'
+
+/**
+ * In-memory bell notices (the semantics of $lib/server/notifications/module-notices): one per
+ * module, person and key; `notices` lists what was added, `pushed` the inbox keys a live host would
+ * have pushed (only newly added ones). Missing key/title or an href that is no app path throws.
+ */
+export function memoryNotifications(): HostNotifications & {
+  notices: Array<{ moduleId: string; personId: string } & ModuleNoticeInput>
+  pushed: string[]
+} {
+  const notices: Array<{ moduleId: string; personId: string } & ModuleNoticeInput> = []
+  const pushed: string[] = []
+  return {
+    notices,
+    pushed,
+    async notify(moduleId, personId, notice) {
+      if (!personId || !notice.key?.trim() || !notice.title?.trim()) throw new Error(`module ${moduleId}: notify needs a person, a key and a title`)
+      if (!notice.href.startsWith('/') || notice.href.startsWith('//')) throw new Error(`module ${moduleId}: notify: href must be a path in the app`)
+      const key = notice.key.trim()
+      if (notices.some((n) => n.moduleId === moduleId && n.personId === personId && n.key === key)) return { added: false }
+      notices.push({ moduleId, personId, ...notice, key })
+      pushed.push(`module:${moduleId}:${key}`)
+      return { added: true }
+    },
+  }
+}

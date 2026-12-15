@@ -18,6 +18,13 @@ process. Apache-2.0.
 | `vendor/eigen-sdk/official/ui/core/` | the core sources the UI kit reaches, copied by the core's `sdk-vendor.mjs` with `$lib` rewritten; `manifest.json` lists each with its sha256, the generated paraglide files, the island-shim map and the npm packages they need |
 | `scripts/check-imports.mjs` | only the SDK, own files and npm packages declared in `package.json` may be imported |
 
+## Plan
+
+SEO is a paid feature (feature `seo` through `planOf(ctx)`, `plan-gate.ts`). Without it in the company's
+plan, every write tool refuses with the plan's `plan_limit` before it starts, and the background tick does
+not run. Reads keep working and the disconnects stay open, so a company that goes back to Free keeps its
+numbers and can take its accounts out. Needs core-api ^1.8.0.
+
 ## Run the gate
 
 ```sh

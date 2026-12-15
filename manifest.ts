@@ -12,7 +12,7 @@ import { SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_NAMESPACE, SEARCH_CONSOLE_TOOL
 export const searchConsoleManifest: OfficialModuleManifestFull = {
   id: SEARCH_CONSOLE_MODULE_ID,
   name: 'SEO',
-  version: '0.6.0',
+  version: '0.7.0',
   description: 'Your numbers from Google and Bing search: clicks, impressions, CTR and position per page and query, kept day by day; keyword research with search volume and the keywords you target (DataForSEO).',
   toolNamespaces: [SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_NAMESPACE],
   tools: [...SEARCH_CONSOLE_TOOL_NAMES, ...DFS_TOOL_NAMES],
