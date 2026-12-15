@@ -1,6 +1,6 @@
 {
   "id": "search-console",
-  "version": "0.7.0",
+  "version": "0.6.2",
   "coreApi": "^1.8.0",
   "mounts": [{ "prefix": "/m/search-console", "kind": "page" }]
 }
