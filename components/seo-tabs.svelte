@@ -4,15 +4,17 @@
   import { dfsMessages } from '../dataforseo/messages'
 
   /**
-   * The SEO page's two views: the numbers Google and Bing report (Search performance) and keyword research
-   * with the keywords the company targets (Keywords, DataForSEO). Links, so each view has its own URL.
+   * The SEO page's three views: the numbers Google and Bing report (Search performance) and keyword research
+   * with the keywords the company targets (Keywords, DataForSEO), and how those targets do since they became
+   * targets (Progress). Links, so each view has its own URL.
    */
-  let { current }: { current: 'performance' | 'keywords' } = $props()
+  let { current }: { current: 'performance' | 'keywords' | 'progress' } = $props()
 
   const m = messageFns(dfsMessages, uiLocale)
   const TABS = [
     { id: 'performance', href: resolve('/m/search-console'), label: () => m.seo_tab_performance() },
     { id: 'keywords', href: resolve('/m/search-console/keywords'), label: () => m.seo_tab_keywords() },
+    { id: 'progress', href: resolve('/m/search-console/progress'), label: () => m.seo_tab_progress() },
   ] as const
 </script>
 

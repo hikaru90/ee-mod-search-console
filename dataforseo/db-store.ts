@@ -239,8 +239,8 @@ export class PgDfsStore implements DfsStore {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
            ON CONFLICT (keyword, location_code, language_code) DO UPDATE SET
              status = CASE WHEN $14::boolean THEN EXCLUDED.status ELSE dfs_keyword.status END,
-             decided_by = CASE WHEN $14::boolean THEN EXCLUDED.decided_by ELSE dfs_keyword.decided_by END,
-             decided_at = CASE WHEN $14::boolean THEN EXCLUDED.decided_at ELSE dfs_keyword.decided_at END,
+             decided_by = CASE WHEN $14::boolean AND dfs_keyword.status <> EXCLUDED.status THEN EXCLUDED.decided_by ELSE dfs_keyword.decided_by END,
+             decided_at = CASE WHEN $14::boolean AND dfs_keyword.status <> EXCLUDED.status THEN EXCLUDED.decided_at ELSE dfs_keyword.decided_at END,
              search_volume = COALESCE(EXCLUDED.search_volume, dfs_keyword.search_volume),
              competition = COALESCE(EXCLUDED.competition, dfs_keyword.competition),
              cpc = COALESCE(EXCLUDED.cpc, dfs_keyword.cpc),
@@ -280,7 +280,11 @@ export class PgDfsStore implements DfsStore {
   async decide(ids: number[], status: KeywordStatus, by: string, at: Date) {
     if (ids.length === 0) return []
     const rows = await this.sql.unsafe<KeywordDbRow[]>(
-      `UPDATE dfs_keyword SET status = $1, decided_by = $2, decided_at = $3 WHERE id = ANY($4::bigint[]) RETURNING ${KEYWORD_COLUMNS}`,
+      // A decision already in force keeps who made it and when (the target's progress counts from then).
+      `UPDATE dfs_keyword SET status = $1,
+         decided_by = CASE WHEN status = $1 THEN decided_by ELSE $2 END,
+         decided_at = CASE WHEN status = $1 THEN decided_at ELSE $3 END
+       WHERE id = ANY($4::bigint[]) RETURNING ${KEYWORD_COLUMNS}`,
       [status, by, at, ids] as never[],
     )
     return rows.map(toKeyword).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { HostedDataForSeoRefusal, type HostedDataForSeo, type HostedDataForSeoAvailability, type HostedDataForSeoCode, type HostedDataForSeoRequest, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { bindTestHost } from 'eigen-sdk/official/test-kernel'
 import { InMemorySearchConsoleStore } from '../memory-store'
+import { InMemoryPlanStore } from '../plans/memory-store'
 import { createDataForSeoClient } from './api'
 import { createDfsGateway } from './gateway'
 import { createManagedClient, createModeClient } from './managed'
@@ -125,6 +126,7 @@ function setup(
   }
   const dfs = new InMemoryDfsStore()
   const search = new InMemorySearchConsoleStore()
+  const plans = new InMemoryPlanStore()
   const clock = () => now
   const client = createModeClient({
     store: dfs,
@@ -139,6 +141,7 @@ function setup(
     clientWith: (c) => createDataForSeoClient(() => c, fakeFetch),
     sealCredentials: async (c) => `sealed(${c.login})`,
     search,
+    plans,
   }
   const tools = createDataForSeoTools(async () => deps)
   const run = (ctx: ToolContext, name: string, input: unknown = {}) => (tools.find((t) => t.name === name) as ToolDescriptor).handler(ctx, input)
@@ -154,6 +157,7 @@ function setup(
   return {
     dfs,
     search,
+    plans,
     sent,
     cloud,
     run,
@@ -263,6 +267,75 @@ describe('DataForSEO tools', () => {
     expect(out.searchConsole).toEqual({ siteUrl: 'sc-domain:k.de', from: '2026-11-17', to: '2026-12-14' })
     expect(out.keywords.find((k) => k.keyword === 'team chat')).toMatchObject({ google: { clicks: 4, impressions: 200, ctr: 0.02, position: 10 }, metricsAt: null })
     expect(out.keywords.find((k) => k.keyword === 'nobody searches this')).toMatchObject({ google: { clicks: 0, impressions: 0, ctr: null, position: null } })
+  })
+
+  it('keyword_progress: each target before it became one and since — Search Console, ranks, weeks and its plans', async () => {
+    const t = setup()
+    await t.ready()
+    const p = await t.search.addProperty({ engine: 'google', siteUrl: 'sc-domain:k.de', connectionId: 'google:u-ada', queryDimensions: { country: false, device: false } }, new Date())
+    const q = (d: string, clicks: number, impressions: number, position: number) => ({ day: d, page: 'https://k.de/chat', query: 'team chat', country: null, device: null, clicks, impressions, position })
+    await t.search.replaceDay(p.id, '2026-11-01', [], [])
+    await t.search.replaceDay(p.id, '2026-12-01', [], [q('2026-12-01', 2, 100, 15)])
+    await t.search.replaceDay(p.id, '2027-01-05', [], [q('2027-01-05', 6, 120, 5)])
+    // Synced, not settled yet (Google still changes the last days): not counted.
+    await t.search.replaceDay(p.id, '2027-01-18', [], [q('2027-01-18', 99, 999, 1)])
+    await t.search.replaceDay(p.id, '2027-01-19', [], [])
+
+    // Targeted 2026-12-15 (setup's clock); keywords_add again later keeps that day.
+    await t.run(ADA, 'search_console.keywords_add', { keywords: ['Team Chat'] })
+    const [chat] = await t.dfs.keywords({ status: 'target' })
+    await t.run(ADA, 'search_console.keyword_research', { seeds: ['team chat app'] })
+    const idea = (await t.dfs.keywords({ status: 'idea' }))[0]!
+    t.setNow('2026-12-20T10:00:00Z')
+    await t.run(ADA, 'search_console.keywords_add', { keywords: ['team chat'] })
+
+    // Ranks DataForSEO checked since.
+    for (const [d, position] of [['2026-12-16', 14], ['2027-01-19', 6]] as const) {
+      const task = { id: `t-${d}`, keywordId: chat!.id, day: d, engine: RANK_ENGINE, depth: 10 }
+      await t.dfs.addSerpTasks([task], new Date())
+      await t.dfs.saveRank(task, { position, url: 'https://k.de/chat' }, new Date())
+    }
+    // A keyword plan for it whose change went live, and one for another keyword.
+    const plan = await t.plans.create({ propertyId: p.id, keyword: 'Team  Chat ', requestedBy: 'u-ada' }, new Date('2026-12-20T10:00:00Z'))
+    const deploy = { state: 'live' as const, queuedAt: '2026-12-21T09:00:00.000Z', startedAt: '2026-12-21T09:00:00.000Z', endedAt: '2026-12-21T09:05:00.000Z', commit: 'abc', error: null, code: null }
+    await t.plans.update(plan.id, { status: 'applied', applied: { app: 'site', repo: 'k/site', branch: 'main', parent: 'p0', commit: 'abc', url: 'https://github.com/k/site/commit/abc', by: 'u-ada', at: '2026-12-21T09:00:00.000Z', deploy } }, new Date())
+    await t.plans.create({ propertyId: p.id, keyword: 'video calls', requestedBy: 'u-ada' }, new Date('2026-12-20T10:00:00Z'))
+
+    t.setNow('2027-01-20T20:00:00Z')
+    const out = (await t.run(ANNA, 'search_console.keyword_progress')) as { searchConsole: unknown; keywords: Array<Record<string, unknown> & { google: { change: { ctr: number } } }> }
+    expect(out.searchConsole).toEqual({ siteUrl: 'sc-domain:k.de', settledThrough: '2027-01-16' })
+    expect(out.keywords).toHaveLength(1)
+    const k = out.keywords[0]!
+    expect(k).toMatchObject({
+      id: chat!.id,
+      keyword: 'team chat',
+      targetedBy: 'u-ada',
+      targetedAt: '2026-12-15T10:00:00.000Z',
+      targetedDay: '2026-12-15',
+      google: {
+        before: { from: '2026-11-17', to: '2026-12-14', metrics: { clicks: 2, impressions: 100, ctr: 0.02, position: 15 } },
+        now: { from: '2026-12-20', to: '2027-01-16', metrics: { clicks: 6, impressions: 120, ctr: 0.05, position: 5 } },
+        change: { clicks: 4, impressions: 20, position: -10 },
+        comparableFrom: '2027-01-12',
+      },
+      rank: { first: { day: '2026-12-16', position: 14 }, latest: { day: '2027-01-19', position: 6 }, best: { day: '2027-01-19', position: 6 } },
+      plans: [{ id: plan.id, status: 'applied', createdAt: '2026-12-20T10:00:00.000Z', liveAt: '2026-12-21T09:05:00.000Z' }],
+    })
+    expect(k.google.change.ctr).toBeCloseTo(0.03)
+
+    // ids narrow it; an id that is no target is refused by name.
+    expect(((await t.run(ANNA, 'search_console.keyword_progress', { ids: [chat!.id] })) as { keywords: unknown[] }).keywords).toHaveLength(1)
+    await expect(t.run(ANNA, 'search_console.keyword_progress', { ids: [chat!.id, idea.id] })).rejects.toMatchObject({ code: 'data_not_found' })
+  })
+
+  it('keyword_progress without a Google property: ranks and weeks, no Search Console part', async () => {
+    const t = setup()
+    await t.ready()
+    await t.run(ADA, 'search_console.keywords_add', { keywords: ['team chat'] })
+    const out = (await t.run(ANNA, 'search_console.keyword_progress')) as { searchConsole: unknown; keywords: Array<{ google: unknown; weeks: Array<{ google: unknown }>; rank: unknown }> }
+    expect(out.searchConsole).toBeNull()
+    expect(out.keywords[0]).toMatchObject({ google: null, rank: { first: null, latest: null, best: null } })
+    expect(out.keywords[0]!.weeks.every((w) => w.google === null)).toBe(true)
   })
 
   it('a paid request is refused once the month reached the limit; answers already stored still come back', async () => {

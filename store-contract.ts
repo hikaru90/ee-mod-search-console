@@ -128,6 +128,16 @@ export function describeSearchConsoleStore(name: string, fresh: () => Promise<Se
       expect(await s.pageSeries(p.id, A, { from: '2026-12-04', to: '2026-12-05' })).toEqual([
         { key: '2026-12-05', clicks: 10, impressions: 100, positionWeight: 500 },
       ])
+      // Queries per day, across pages and countries; compared exactly; another property's rows never count.
+      expect(await s.querySeries(p.id, ['labs', 'kindred', 'Kindred', 'x'], all)).toEqual([
+        { query: 'kindred', day: '2026-12-03', clicks: 1, impressions: 10, positionWeight: 90 },
+        { query: 'kindred', day: '2026-12-05', clicks: 8, impressions: 80, positionWeight: 240 + 20 },
+        { query: 'labs', day: '2026-12-05', clicks: 4, impressions: 40, positionWeight: 80 },
+      ])
+      expect(await s.querySeries(p.id, ['kindred'], { from: '2026-12-04', to: '2026-12-05' })).toEqual([
+        { query: 'kindred', day: '2026-12-05', clicks: 8, impressions: 80, positionWeight: 240 + 20 },
+      ])
+      expect(await s.querySeries(p.id, [], all)).toEqual([])
 
       // Re-pulling a day replaces it: no double counting, a query gone from Google is gone here.
       await s.replaceDay(p.id, '2026-12-05', [pr('2026-12-05', A, 12, 110, 4)], [qr('2026-12-05', A, 'kindred', 7, 70, 3, 'deu')])

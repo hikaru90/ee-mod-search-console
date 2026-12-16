@@ -135,7 +135,7 @@ export class InMemoryDfsStore implements DfsStore {
           metricsAt: null,
         }
         this.kw.push(row)
-      } else if (decided) {
+      } else if (decided && row.status !== opts.status) {
         row.status = opts.status
         row.decidedBy = opts.by
         row.decidedAt = opts.at
@@ -161,9 +161,11 @@ export class InMemoryDfsStore implements DfsStore {
     for (const id of ids) {
       const row = this.kw.find((x) => x.id === id)
       if (!row) continue
-      row.status = status
-      row.decidedBy = by
-      row.decidedAt = at
+      if (row.status !== status) {
+        row.status = status
+        row.decidedBy = by
+        row.decidedAt = at
+      }
       out.push({ ...row })
     }
     return out

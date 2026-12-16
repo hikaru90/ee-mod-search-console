@@ -159,6 +159,17 @@ export function describeDfsStore(name: string, fresh: () => Promise<DfsStore>): 
       expect(r.chargedEur).toBeCloseTo(0.0221)
     })
 
+    it('a decision already in force keeps who made it and when; a new one replaces both', async () => {
+      const s = await fresh()
+      const [k] = await s.upsertKeywords([{ ...DE, keyword: 'team chat', metrics: null }], { status: 'target', by: 'u1', at: AT })
+      expect(await s.decide([k!.id], 'target', 'u2', later(1))).toMatchObject([{ status: 'target', decidedBy: 'u1', decidedAt: AT }])
+      const [again] = await s.upsertKeywords([{ ...DE, keyword: 'team chat', metrics: null }], { status: 'target', by: 'u3', at: later(2) })
+      expect(again).toMatchObject({ status: 'target', decidedBy: 'u1', decidedAt: AT })
+      await s.decide([k!.id], 'dismissed', 'u2', later(3))
+      await s.decide([k!.id], 'target', 'u3', later(4))
+      expect((await s.keywords({ ids: [k!.id] }))[0]).toMatchObject({ status: 'target', decidedBy: 'u3', decidedAt: later(4) })
+    })
+
     it('targetsStale: targets without numbers from this month', async () => {
       const s = await fresh()
       const [fresh1, old, none, idea] = await s.upsertKeywords(

@@ -163,5 +163,6 @@ export async function dataForSeoDeps(): Promise<DfsDeps> {
     clientWith: (c) => createDataForSeoClient(() => c, dfsFetch),
     sealCredentials: async (c) => (await sealer()).seal(DFS_CREDENTIALS_SECRET, JSON.stringify({ login: c.login, password: c.password })),
     search: new PgSearchConsoleStore(sql),
+    plans: new PgPlanStore(sql),
   }
 }

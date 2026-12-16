@@ -1,13 +1,49 @@
 import { defineMessages } from 'eigen-sdk/official'
 
 /**
- * DataForSEO's strings: the SEO page's tabs, the Keywords tab (/m/search-console/keywords) and the
+ * DataForSEO's strings: the SEO page's tabs, the Keywords tab (/m/search-console/keywords), the Progress
+ * tab (/m/search-console/progress) and the
  * DataForSEO section of the SEO settings. Every language the app speaks.
  */
 const en = {
   seo_tab_performance: 'Search performance',
   seo_tab_keywords: 'Keywords',
   seo_tabs_label: 'SEO views',
+  seo_tab_progress: 'Progress',
+
+  // ── Progress tab: the target keywords since they became targets ──
+  prog_title: 'Progress',
+  prog_intro:
+    'How each target keyword is doing since you decided to rank for it: what Google reported for exactly that search in the 28 days before, against the latest 28 settled days, week by week in between, the rank DataForSEO checked, and the keyword plans that went live.',
+  prog_empty: 'No target keywords yet. Mark keywords as targets on the Keywords tab and their progress shows here.',
+  prog_open_keywords: 'Open Keywords',
+  prog_google_help: 'Google numbers from {site}, settled through {day} (Google still changes the last three days).',
+  prog_google_waiting: 'Google numbers from {site}: none synced yet.',
+  prog_google_no_property: 'Add a Google property on Search performance to see what Google reports for each target.',
+  prog_col_keyword: 'Keyword',
+  prog_col_since: 'Target since',
+  prog_col_position: 'Position',
+  prog_col_clicks: 'Clicks',
+  prog_col_impressions: 'Impressions',
+  prog_col_weeks: 'Week by week',
+  prog_col_rank: 'Rank checked',
+  prog_col_plans: 'Plans',
+  prog_cols_help: '28 days before → latest 28 days',
+  prog_comparable_from: 'compared from {day}',
+  prog_no_before: 'no numbers before',
+  prog_not_shown: 'not shown',
+  prog_rank_none: 'not checked yet',
+  prog_rank_best: 'best {position}',
+  prog_volume: '{n} searches / month',
+  prog_plan_live: 'live {day}',
+  prog_plan_status_applied: 'applied',
+  prog_plan_status_undone: 'undone',
+  prog_plan_status_ready: 'ready',
+  prog_plan_status_failed: 'failed',
+  prog_plan_status_working: 'in the works',
+  prog_weeks_label: 'Position per week for “{keyword}”: the line marks the week it became a target, dots the weeks a plan went live.',
+  prog_moved_up: 'moved up {n}',
+  prog_moved_down: 'moved down {n}',
 
   // ── Keywords tab ──
   dfs_title: 'Keywords',
@@ -159,6 +195,41 @@ const de: Record<Key, string> = {
   seo_tab_performance: 'Suchleistung',
   seo_tab_keywords: 'Keywords',
   seo_tabs_label: 'SEO-Ansichten',
+  seo_tab_progress: 'Fortschritt',
+
+  // ── Progress tab ──
+  prog_title: 'Fortschritt',
+  prog_intro:
+    'Wie es jedem Ziel-Keyword geht, seit ihr dafür ranken wollt: was Google für genau diese Suche in den 28 Tagen davor gemeldet hat, verglichen mit den letzten 28 festen Tagen, Woche für Woche dazwischen, das von DataForSEO geprüfte Ranking und die Keyword-Pläne, die live gegangen sind.',
+  prog_empty: 'Noch keine Ziel-Keywords. Markiere Keywords im Tab Keywords als Ziel, dann steht hier ihr Fortschritt.',
+  prog_open_keywords: 'Keywords öffnen',
+  prog_google_help: 'Google-Zahlen von {site}, fest bis {day} (die letzten drei Tage ändert Google noch).',
+  prog_google_waiting: 'Google-Zahlen von {site}: noch keine synchronisiert.',
+  prog_google_no_property: 'Füge unter Suchleistung eine Google-Property hinzu, um zu sehen, was Google zu jedem Ziel meldet.',
+  prog_col_keyword: 'Keyword',
+  prog_col_since: 'Ziel seit',
+  prog_col_position: 'Position',
+  prog_col_clicks: 'Klicks',
+  prog_col_impressions: 'Impressionen',
+  prog_col_weeks: 'Woche für Woche',
+  prog_col_rank: 'Geprüftes Ranking',
+  prog_col_plans: 'Pläne',
+  prog_cols_help: '28 Tage davor → letzte 28 Tage',
+  prog_comparable_from: 'Vergleich ab {day}',
+  prog_no_before: 'keine Zahlen davor',
+  prog_not_shown: 'nicht angezeigt',
+  prog_rank_none: 'noch nicht geprüft',
+  prog_rank_best: 'beste {position}',
+  prog_volume: '{n} Suchen / Monat',
+  prog_plan_live: 'live {day}',
+  prog_plan_status_applied: 'übernommen',
+  prog_plan_status_undone: 'rückgängig',
+  prog_plan_status_ready: 'bereit',
+  prog_plan_status_failed: 'fehlgeschlagen',
+  prog_plan_status_working: 'in Arbeit',
+  prog_weeks_label: 'Position pro Woche für „{keyword}“: die Linie markiert die Woche, ab der es Ziel ist, Punkte die Wochen, in denen ein Plan live ging.',
+  prog_moved_up: '{n} nach oben',
+  prog_moved_down: '{n} nach unten',
 
   dfs_title: 'Keywords',
   dfs_intro:

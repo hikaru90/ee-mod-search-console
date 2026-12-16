@@ -2,13 +2,15 @@ import { z } from 'zod'
 import { toolRefusal, type HostedDataForSeo, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { normalizeKeyword } from '../keyword-plan/plan'
 import { finalize } from '../metrics'
-import { metricsSchema } from '../schemas'
+import type { PlanStore } from '../plans/types'
+import { metricsSchema, rangeSchema } from '../schemas'
 import { addDays } from '../sync/days'
 import { lastCompleteDay } from '../sync/window'
-import { SEARCH_CONSOLE_MODULE_ID, type SearchConsoleProperty, type SearchConsoleStore, type Sums } from '../types'
+import { SEARCH_CONSOLE_MODULE_ID, type QueryDaySums, type SearchConsoleProperty, type SearchConsoleStore, type Sums } from '../types'
 import { accountOf, DataForSeoError, type Credentials, type DataForSeoClient } from './api'
 import type { DfsGateway } from './gateway'
 import { refusalOf } from './managed'
+import { keywordProgress, PROGRESS_WINDOW_DAYS, settledThrough } from './progress'
 import { chargeRate, DFS_PRICES_USD, geoMonthUsd, numbersUsd, PRICES_CHECKED, PRICES_SOURCE, ranksMonthUsd, researchUsd } from './prices'
 import { research } from './research'
 import {
@@ -29,6 +31,7 @@ import {
   MAX_RESEARCH_IDEAS,
   MAX_SEEDS,
   monthStart,
+  utcDay,
   QUESTION_MAX_CHARS,
   RANK_DEPTHS,
   type DfsSettings,
@@ -58,7 +61,9 @@ export type DfsDeps = {
   /** Seals the login and password for the module's table (host ctx.secrets); never stored in plaintext. */
   sealCredentials: (c: Credentials) => Promise<string>
   /** Search Console's numbers, shown next to each keyword (what the site already gets for it on Google). */
-  search: Pick<SearchConsoleStore, 'properties' | 'querySums'>
+  search: Pick<SearchConsoleStore, 'properties' | 'querySums' | 'querySeries'>
+  /** The keyword plans (plans/), shown with each target's progress. */
+  plans: Pick<PlanStore, 'list'>
 }
 
 const ROLES = { roles: ['admin', 'member'] }
@@ -238,6 +243,48 @@ const keywordOut = z.object({
   /** Search Console's numbers for exactly this query over the last 28 days (null: no Google property to read). */
   google: metricsSchema.nullable(),
 })
+const rankPointOut = z.object({ day: z.string(), position: z.number().nullable(), url: z.string().nullable(), depth: z.number() })
+const windowOut = rangeSchema.extend({ metrics: metricsSchema })
+const progressOut = z.object({
+  id: z.number(),
+  keyword: z.string(),
+  locationCode: z.number(),
+  languageCode: z.string(),
+  searchVolume: z.number().nullable(),
+  targetedBy: z.string().nullable(),
+  targetedAt: z.string(),
+  /** The day it became a target, as Google counts days. */
+  targetedDay: z.string(),
+  /** Search Console, exactly that query across the site (null: no Google property to read). */
+  google: z
+    .object({
+      /** The 28 days before targetedDay (null: the property's numbers do not reach back that far). */
+      before: windowOut.nullable(),
+      /** The latest 28 settled days (null until they all lie after targetedDay: comparableFrom). */
+      now: windowOut.nullable(),
+      /** now − before; position negative = moved up. */
+      change: z.object({ clicks: z.number(), impressions: z.number(), ctr: z.number().nullable(), position: z.number().nullable() }).nullable(),
+      comparableFrom: z.string(),
+    })
+    .nullable(),
+  /** DataForSEO's ranks since it became a target (rank tracking on): the first checked, the latest, the best. */
+  rank: z.object({ first: rankPointOut.nullable(), latest: rankPointOut.nullable(), best: rankPointOut.nullable() }),
+  /** Week by week from four weeks before it became a target (the newest 60 weeks). */
+  weeks: z.array(rangeSchema.extend({ google: metricsSchema.nullable(), rank: z.object({ day: z.string(), position: z.number().nullable(), depth: z.number() }).nullable() })),
+  /** The keyword plans made for it on the Google property, oldest first, and when their change went live. */
+  plans: z.array(z.object({ id: z.string(), status: z.string(), createdAt: z.string(), liveAt: z.string().nullable() })),
+})
+const progressInput = z
+  .object({
+    ids: z.array(z.number().int().min(1)).min(1).max(MAX_KEYWORDS_PER_CALL).optional().describe('Only these targets (ids from search_console.keywords); default: every target.'),
+    siteUrl: siteInput,
+  })
+  .strict()
+const progressOutput = z.object({
+  /** The Google property read, and the last day whose numbers are settled and synced (null: none synced yet). */
+  searchConsole: z.object({ siteUrl: z.string(), settledThrough: z.string().nullable() }).nullable(),
+  keywords: z.array(progressOut),
+})
 const researchOut = z.object({
   id: z.number(),
   seeds: z.array(z.string()),
@@ -257,6 +304,8 @@ const questionOut = z.object({ id: z.number(), question: z.string(), locationCod
 export type DfsStatus = z.infer<typeof statusOutput>
 export type KeywordItem = z.infer<typeof keywordOut>
 export type ResearchItem = z.infer<typeof researchOut>
+export type ProgressItem = z.infer<typeof progressOut>
+export type ProgressView = z.infer<typeof progressOutput>
 export type GeoQuestionItem = z.infer<typeof questionOut>
 
 const round6 = (n: number): number => Math.round(n * 1e6) / 1e6
@@ -333,6 +382,60 @@ async function keywordsView(d: DfsDeps, rows: KeywordRow[], siteUrl: string | un
         months: months.get(k.id) ?? [],
         rank: r ? { day: r.day, position: r.position, url: r.url, depth: r.depth } : null,
         google: property ? finalize(s ?? { clicks: 0, impressions: 0, positionWeight: 0 }) : null,
+      }
+    }),
+  }
+}
+
+/** How long the plans list reaches back per property (newest first); progress shows the ones of its targets. */
+const PROGRESS_PLANS = 500
+
+/** Every target's progress (dataforseo/progress.ts): one read of their query days, one of their ranks, one of the plans. */
+async function progressView(d: DfsDeps, rows: KeywordRow[], siteUrl: string | undefined): Promise<ProgressView> {
+  const now = d.now()
+  const property = await googleProperty(d, siteUrl)
+  const targeted = rows.map((k) => ({ k, decidedAt: k.decidedAt ?? k.createdAt }))
+  const earliest = targeted.reduce<Date | null>((e, t) => (e === null || t.decidedAt < e ? t.decidedAt : e), null)
+  const settled = property ? settledThrough(now, property.syncedThrough) : null
+  const coverage = property ? { syncedFrom: property.syncedFrom, settledThrough: settled } : null
+
+  const byQuery = new Map<string, QueryDaySums[]>()
+  if (property && earliest && settled !== null) {
+    const from = addDays(utcDay(earliest), -(PROGRESS_WINDOW_DAYS + 1))
+    if (from <= settled)
+      for (const r of await d.search.querySeries(property.id, [...new Set(rows.map((k) => k.keyword))], { from, to: settled })) byQuery.set(r.query, [...(byQuery.get(r.query) ?? []), r])
+  }
+  const ranks = earliest ? await d.dfs.rankings({ from: addDays(utcDay(earliest), -1) }) : []
+  const plans = property ? await d.plans.list(property.id, PROGRESS_PLANS) : []
+
+  return {
+    searchConsole: property ? { siteUrl: property.siteUrl, settledThrough: settled } : null,
+    keywords: targeted.map(({ k, decidedAt }) => {
+      const p = keywordProgress({
+        decidedAt,
+        now,
+        coverage,
+        days: property ? (byQuery.get(k.keyword) ?? []) : null,
+        ranks: ranks.filter((r) => r.keywordId === k.id),
+        plans: plans
+          .filter((x) => normalizeKeyword(x.keyword) === k.keyword)
+          .map((x) => ({
+            id: x.id,
+            status: x.status,
+            createdAt: x.createdAt.toISOString(),
+            liveAt: x.applied?.deploy.state === 'live' ? x.applied.deploy.endedAt : null,
+          }))
+          .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
+      })
+      return {
+        id: k.id,
+        keyword: k.keyword,
+        locationCode: k.locationCode,
+        languageCode: k.languageCode,
+        searchVolume: k.searchVolume,
+        targetedBy: k.decidedBy,
+        targetedAt: decidedAt.toISOString(),
+        ...p,
       }
     }),
   }
@@ -723,6 +826,27 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
         const i = rankingsInput.parse(input)
         const d = await deps()
         return { rankings: await d.dfs.rankings(i) }
+      },
+    },
+    {
+      name: 'search_console.keyword_progress',
+      module: SEARCH_CONSOLE_MODULE_ID,
+      summary:
+        'How each target keyword is doing since the company decided to rank for it: what Search Console reports for exactly that query in the 28 days before it became a target and in the latest 28 settled days (clicks, impressions, CTR, position, and the change; the comparison waits until those 28 days all lie after the decision), the rank DataForSEO checked first since then, latest and best (rank tracking on), the same week by week from four weeks before, and the keyword plans made for it with when their change went live. Optional ids (search_console.keywords) and siteUrl (the Google property).',
+      auditClass: 'read',
+      inputSchema: progressInput,
+      outputSchema: progressOutput,
+      permission: ROLES,
+      handler: async (_ctx, input) => {
+        const i = progressInput.parse(input)
+        const d = await deps()
+        const rows = await d.dfs.keywords({ status: 'target', ...(i.ids ? { ids: [...new Set(i.ids)] } : {}) })
+        if (i.ids) {
+          const found = new Set(rows.map((k) => k.id))
+          const other = [...new Set(i.ids)].filter((id) => !found.has(id))
+          if (other.length > 0) throw toolRefusal('data_not_found', `No target keyword ${other.join(', ')} (search_console.keywords with status target lists them).`)
+        }
+        return progressView(d, rows, i.siteUrl)
       },
     },
     {

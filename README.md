@@ -41,6 +41,16 @@ Either way nothing runs without the mode's monthly limit (decision S6). Every pa
 estimate first, from the one price table in `dataforseo/prices.ts` (DataForSEO's documented prices and
 the date they were checked); `search_console.dataforseo_prices` gives the same to the CLI and the agent.
 
+## Progress of the target keywords
+
+The Progress tab (`/m/search-console/progress`, `search_console.keyword_progress`, members) follows every
+target keyword from the day it became one (`dfs_keyword.decided_at`, kept when it is marked target again):
+Search Console's numbers for exactly that query in the 28 days before against the latest 28 settled days
+(the comparison waits until those all lie after that day), the same week by week from four weeks before,
+DataForSEO's first, latest and best rank since (rank tracking on), and the keyword plans made for it with
+when their change went live. Computed from the stored rows on every read (`dataforseo/progress.ts`);
+nothing extra is stored or paid for.
+
 ## Run the gate
 
 ```sh

@@ -133,6 +133,9 @@ export type Sums = { clicks: number; impressions: number; positionWeight: number
 
 export type KeyedSums = Sums & { key: string }
 
+/** One query's sums on one day. */
+export type QueryDaySums = Sums & { query: string; day: Day }
+
 export type PageRecord = {
   url: string
   /** Day this URL first appeared in Google's data for the property. */
@@ -177,6 +180,12 @@ export type SearchConsoleStore = {
   querySums(propertyId: string, range: DayRange, filter?: { page?: string }): Promise<KeyedSums[]>
   /** One query's rows summed per page over the range, across countries and devices (from daily_query; the query compared exactly). */
   queryPageSums(propertyId: string, range: DayRange, query: string): Promise<KeyedSums[]>
+  /**
+   * These queries' rows summed per query and day over the range, across pages, countries and devices
+   * (from daily_query; each query compared exactly), by query (code-point order) then day. Days without
+   * data are absent. The target keywords' progress (dataforseo/progress.ts) reads it.
+   */
+  querySeries(propertyId: string, queries: string[], range: DayRange): Promise<QueryDaySums[]>
   /** Every URL known for the property, by URL (code-point order). */
   pages(propertyId: string): Promise<PageRecord[]>
   /** The company's Bing Webmaster connection (one per company), the API key still sealed; null when none. */

@@ -40,6 +40,7 @@ export const DFS_TOOL_NAMES = [
   'search_console.keywords_add',
   'search_console.keywords_decide',
   'search_console.keyword_rankings',
+  'search_console.keyword_progress',
   'search_console.geo_questions',
   'search_console.geo_questions_set',
   'search_console.geo_results',
@@ -264,12 +265,16 @@ export type DfsStore = {
 
   /**
    * Stores keywords with their numbers: a new one gets `status`; a known one keeps its status unless
-   * `status` is target or dismissed (a person's decision), and its numbers are replaced by the
+   * `status` is target or dismissed (a person's decision; one already in force keeps its decidedBy and
+   * decidedAt, so a target's progress keeps counting from when it became one), and its numbers are replaced by the
    * reported ones (null fields stay as they were). Months replace the keyword's stored months of the same
    * year and month. Returns the rows in input order.
    */
   upsertKeywords(list: Array<Place & { keyword: string; metrics: KeywordMetrics | null }>, opts: { status: KeywordStatus; by: string | null; at: Date }): Promise<KeywordRow[]>
-  /** Sets status (target / dismissed / idea) on these ids; returns the rows changed. Unknown ids are ignored. */
+  /**
+   * Sets status (target / dismissed / idea) on these ids; returns their rows. Unknown ids are ignored. A row
+   * already in that status keeps its decidedBy and decidedAt (targeted since stays when it is marked target again).
+   */
   decide(ids: number[], status: KeywordStatus, by: string, at: Date): Promise<KeywordRow[]>
   /** Keywords, the biggest search volume first (null last), then by keyword. */
   keywords(filter: KeywordFilter): Promise<KeywordRow[]>

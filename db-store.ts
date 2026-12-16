@@ -5,6 +5,7 @@ import {
   type Day,
   type DayRange,
   type KeyedSums,
+  type QueryDaySums,
   type PageDayRow,
   type PageRecord,
   type QueryDayRow,
@@ -220,6 +221,18 @@ export class PgSearchConsoleStore implements SearchConsoleStore {
       FROM daily_query d JOIN page p ON p.id = d.page_id
       WHERE d.property_id = ${propertyId} AND d.query = ${query} AND d.day BETWEEN ${range.from}::date AND ${range.to}::date
       GROUP BY p.url
+    `.then((rows) => rows.map((r) => ({ ...r })))
+  }
+
+  async querySeries(propertyId: string, queries: string[], range: DayRange) {
+    if (queries.length === 0) return []
+    return this.sql<QueryDaySums[]>`
+      SELECT d.query, d.day::text AS day, sum(d.clicks)::float8 AS clicks, sum(d.impressions)::float8 AS impressions,
+        sum(d.position * d.impressions)::float8 AS "positionWeight"
+      FROM daily_query d
+      WHERE d.property_id = ${propertyId} AND d.query = ANY(${queries}::text[]) AND d.day BETWEEN ${range.from}::date AND ${range.to}::date
+      GROUP BY d.query, d.day
+      ORDER BY d.query COLLATE "C", d.day
     `.then((rows) => rows.map((r) => ({ ...r })))
   }
 
