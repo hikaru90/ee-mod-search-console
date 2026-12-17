@@ -208,7 +208,7 @@
                 <th class="py-2 pr-3 pl-5 font-medium"></th>
                 <th class="px-3 text-right font-medium">{m.plan_col_clicks()}</th>
                 <th class="px-3 text-right font-medium">{m.plan_col_impressions()}</th>
-                <th class="px-3 text-right font-medium">CTR</th>
+                <th class="px-3 text-right font-medium">{m.plan_col_ctr()}</th>
                 <th class="pr-4 pl-3 text-right font-medium">{m.plan_col_position()}</th>
               </tr>
             </thead>
@@ -271,7 +271,7 @@
                 <th class="px-3 font-medium">{m.plan_col_fit()}</th>
                 <th class="px-3 text-right font-medium">{m.plan_col_clicks()}</th>
                 <th class="px-3 text-right font-medium">{m.plan_col_impressions()}</th>
-                <th class="px-3 text-right font-medium">CTR</th>
+                <th class="px-3 text-right font-medium">{m.plan_col_ctr()}</th>
                 <th class="pr-4 pl-3 text-right font-medium">{m.plan_col_position()}</th>
               </tr>
             </thead>

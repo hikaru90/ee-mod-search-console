@@ -12,7 +12,7 @@
   let { data, form }: PageProps<typeof load, typeof actions> = $props()
 
   const m = messageFns(siteMessages, uiLocale)
-  const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  const when = (iso: string) => new Date(iso).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })
   const int = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
   const pos = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const ATTEMPTED = { crawl: () => m.seo_site_attempted_crawl(), suggest: () => m.seo_site_attempted_suggest() } as const
