@@ -1,0 +1,5 @@
+[
+  { "text": "Google", "reason": "Search engine brand name, the same in every language." },
+  { "text": "Bing", "reason": "Search engine brand name, the same in every language." },
+  { "text": "gpt-4.1-mini", "reason": "Example model id for DataForSEO LLM Responses; an identifier, never translated." }
+]

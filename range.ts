@@ -1,4 +1,5 @@
 import { addDays, addMonths, assertDay } from './sync/days'
+import { searchConsoleMessages, type SearchConsoleMessageKey } from './messages'
 import type { Day, DayRange } from './types'
 
 /**
@@ -24,13 +25,20 @@ const SPAN: Record<RangePreset, { days: number } | { months: number }> = {
 }
 
 /** A range in the URL the page cannot read: the message says what is wrong. */
-export class RangeParamError extends Error {}
+export class RangeParamError extends Error {
+  constructor(
+    readonly key: SearchConsoleMessageKey,
+    readonly params: Record<string, string> = {},
+  ) {
+    super(searchConsoleMessages.t(key, 'en', params))
+  }
+}
 
 function dayParam(name: string, value: string): Day {
   try {
     return assertDay(value)
   } catch {
-    throw new RangeParamError(`${name} must be a day as YYYY-MM-DD, got "${value}".`)
+    throw new RangeParamError('sc_err_range_day', { name, value })
   }
 }
 
@@ -38,17 +46,17 @@ export function rangeChoiceOf(params: URLSearchParams): RangeChoice {
   const preset = params.get('range')
   const from = params.get('from')
   const to = params.get('to')
-  if (preset !== null && (from !== null || to !== null)) throw new RangeParamError('Give a range preset or from and to, not both.')
+  if (preset !== null && (from !== null || to !== null)) throw new RangeParamError('sc_err_range_both')
   if (preset !== null) {
     if (!(RANGE_PRESETS as readonly string[]).includes(preset))
-      throw new RangeParamError(`Unknown range "${preset}": use ${RANGE_PRESETS.join(', ')}, or from and to.`)
+      throw new RangeParamError('sc_err_range_unknown', { preset, presets: RANGE_PRESETS.join(', ') })
     return { kind: 'preset', preset: preset as RangePreset }
   }
   if (from === null && to === null) return DEFAULT_RANGE
-  if (from === null || to === null) throw new RangeParamError('Give both from and to.')
+  if (from === null || to === null) throw new RangeParamError('sc_err_range_from_to')
   const f = dayParam('from', from)
   const t = dayParam('to', to)
-  if (f > t) throw new RangeParamError(`from (${f}) is after to (${t}).`)
+  if (f > t) throw new RangeParamError('sc_err_from_after_to', { from: f, to: t })
   return { kind: 'custom', from: f, to: t }
 }
 

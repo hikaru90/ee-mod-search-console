@@ -3,7 +3,7 @@ import type { SearchConsoleClient, SearchConsoleSite } from './api/client'
 import type { SearchConsoleDeps, SearchConsoleOAuth } from './tools'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { oauthError, type OAuthGrant, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
-import { bindTestHost } from 'eigen-sdk/official/test-kernel'
+import { bindTestHost, bindTestReaderLocale } from 'eigen-sdk/official/test-kernel'
 import { BingApiError } from './api/bing'
 import { searchConsoleManifest } from './manifest'
 import { InMemorySearchConsoleStore } from './memory-store'
@@ -279,6 +279,23 @@ describe('search console tools', () => {
     await expect(f.run('search_console.top_queries', { from: '2026-12-01' })).rejects.toMatchObject({ code: 'invalid_input' })
     await expect(f.run('search_console.top_queries', { from: '2026-12-08', to: '2026-12-01' })).rejects.toMatchObject({ code: 'invalid_input' })
     await expect(f.run('search_console.top_queries', { from: '2026-02-30', to: '2026-03-01' })).rejects.toMatchObject({ code: 'invalid_input' })
+  })
+
+  it('a refusal reads in the caller’s language: a person their own, an agent the company’s', async () => {
+    bindTestReaderLocale('en', { people: { 'u-anna': 'de' }, company: 'en' })
+    try {
+      const f = await fixture({ properties: 0 })
+      await expect(f.run('search_console.top_queries', {})).rejects.toMatchObject({
+        code: 'not_configured',
+        message: 'Es ist noch keine Property hinzugefügt (Google oder Bing).',
+      })
+      await expect(f.runAs(AGENT, 'search_console.top_queries', {})).rejects.toMatchObject({
+        code: 'not_configured',
+        message: 'No search property is added yet (Google or Bing).',
+      })
+    } finally {
+      bindTestReaderLocale('en')
+    }
   })
 
   it('reads need a connected property, and the right one when several are connected', async () => {

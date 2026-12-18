@@ -1,4 +1,6 @@
 import { error, fail } from '@sveltejs/kit'
+import { readerLocale } from 'eigen-sdk/official'
+import { searchConsoleMessages as msg } from '../../../../../messages'
 import { pageActions, pageHost, toolErrorCode } from 'eigen-sdk/official'
 import type { Actions, ModuleRequestEvent, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { member, run } from '../../../../../page-server'
@@ -15,9 +17,9 @@ import type { PlanGet } from '../../../../../plans/tools'
  * approval mode gates the commit the Website module makes for it, an admin's click is their approval).
  */
 
-export const load = (async ({ locals, params }) => {
-  const { ctx, admin } = await member(locals)
-  if (!admin) error(403, 'Only an admin sees and applies keyword plans.')
+export const load = (async ({ locals, request, params }) => {
+  const { ctx, admin } = await member({ request, locals })
+  if (!admin) error(403, msg.t('sc_err_plans_admin_only', await readerLocale({ request, locals })))
   const id = params.id ?? ''
   try {
     return { plan: await run<PlanGet>(ctx, 'search_console.plan_get', { id }) }
@@ -30,8 +32,8 @@ export const load = (async ({ locals, params }) => {
 
 /** A click on Apply or Undo: the tool as the person; a refusal (its message says what to do) is shown. */
 async function click(event: ModuleRequestEvent, action: 'apply' | 'undo', tool: string, attempted: string) {
-  const { admin } = await member(event.locals)
-  if (!admin) error(403, 'Only an admin applies keyword plans.')
+  const { admin } = await member(event)
+  if (!admin) error(403, msg.t('sc_err_apply_admin_only', await readerLocale(event)))
   const input = { id: event.params.id ?? '' }
   try {
     await pageActions().runAsPerson(event.locals.user!.id, tool, input)

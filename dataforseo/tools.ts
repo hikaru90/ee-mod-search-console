@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { inCallerLanguage, refusal } from '../refusal'
 import { toolRefusal, type HostedDataForSeo, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { normalizeKeyword } from '../keyword-plan/plan'
 import { finalize } from '../metrics'
@@ -311,7 +312,7 @@ export type GeoQuestionItem = z.infer<typeof questionOut>
 const round6 = (n: number): number => Math.round(n * 1e6) / 1e6
 
 function personOf(ctx: ToolContext): string {
-  if (ctx.principal.kind !== 'human' && ctx.principal.kind !== 'agent') throw toolRefusal('no_person', 'This principal acts for no one.')
+  if (ctx.principal.kind !== 'human' && ctx.principal.kind !== 'agent') throw refusal('no_person', 'sc_err_acts_for_no_one')
   return ctx.principal.id
 }
 
@@ -320,13 +321,13 @@ async function placeOf(d: DfsDeps, input: { locationCode?: number; languageCode?
   const locationCode = input.locationCode ?? s.locationCode
   const languageCode = input.languageCode ?? s.languageCode
   if (locationCode === null || languageCode === null)
-    throw toolRefusal('not_configured', 'Say where to look: a location and language (locationCode, languageCode), or set them once in the DataForSEO settings.')
+    throw refusal('not_configured', 'sc_err_dfs_place')
   return { locationCode, languageCode }
 }
 
 async function mustBeConnected(d: DfsDeps): Promise<void> {
   if (!(await d.dfs.connection()))
-    throw toolRefusal('not_configured', 'DataForSEO is not connected yet (SEO settings → DataForSEO, or search_console.dataforseo_use_managed / search_console.dataforseo_connect).')
+    throw refusal('not_configured', 'sc_err_dfs_not_connected')
 }
 
 /** A DataForSEO refusal of the stored login reads as what to do, not as a crash. */
@@ -334,7 +335,7 @@ async function viaDataForSeo<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run()
   } catch (err) {
-    if (err instanceof DataForSeoError && err.auth) throw toolRefusal('invalid_input', `DataForSEO refused the API login and password (app.dataforseo.com → API Access): ${err.message}`)
+    if (err instanceof DataForSeoError && err.auth) throw refusal('invalid_input', 'sc_err_dfs_login_refused', { reason: err.message })
     throw err
   }
 }
@@ -344,7 +345,7 @@ async function googleProperty(d: DfsDeps, siteUrl: string | undefined): Promise<
   const google = (await d.search.properties()).filter((p) => p.engine === 'google')
   if (siteUrl !== undefined) {
     const p = google.find((x) => x.siteUrl === siteUrl)
-    if (!p) throw toolRefusal('invalid_input', `No Google property ${siteUrl}. Added: ${google.map((x) => x.siteUrl).join(', ') || 'none'}.`)
+    if (!p) throw refusal('invalid_input', google.length ? 'sc_err_unknown_google_property' : 'sc_err_unknown_google_property_none', { wanted: siteUrl, added: google.map((x) => x.siteUrl).join(', ') })
     return p
   }
   return google.length === 1 ? google[0]! : null
@@ -480,7 +481,7 @@ export type DfsPrices = z.infer<typeof pricesOutput>
 const MANAGED_PRICE = 'billed from your credit at DataForSEO’s price + 20%'
 
 export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescriptor[] {
-  return [
+  return inCallerLanguage([
     {
       name: 'search_console.dataforseo_status',
       module: SEARCH_CONSOLE_MODULE_ID,
@@ -610,18 +611,18 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
         if (i.monthlyLimitEur !== undefined) next.monthlyLimitEur = i.monthlyLimitEur
         if (i.targetDomain !== undefined) {
           const v = i.targetDomain === null ? null : i.targetDomain.trim().toLowerCase().replace(/\.$/, '')
-          if (v !== null && !HOST.test(v)) throw toolRefusal('invalid_input', `targetDomain must be a domain like example.com (no https://, no path), got "${i.targetDomain}"`)
+          if (v !== null && !HOST.test(v)) throw refusal('invalid_input', 'sc_err_dfs_target_domain', { got: i.targetDomain ?? '' })
           next.targetDomain = v
         }
         if (i.locationCode !== undefined) next.locationCode = i.locationCode
         if (i.languageCode !== undefined) next.languageCode = i.languageCode
-        if ((next.locationCode === null) !== (next.languageCode === null)) throw toolRefusal('invalid_input', 'locationCode and languageCode are set together (or both cleared).')
+        if ((next.locationCode === null) !== (next.languageCode === null)) throw refusal('invalid_input', 'sc_err_dfs_place_together')
         if (i.trackRanks !== undefined) next.trackRanks = i.trackRanks
         if (i.rankDepth !== undefined) next.rankDepth = i.rankDepth
         if (i.geoEngines !== undefined) next.geoEngines = [...new Set(i.geoEngines)]
         if (i.llmResponsesModel !== undefined) next.llmResponsesModel = i.llmResponsesModel
         if (next.geoEngines.includes('chat_gpt_responses') && next.llmResponsesModel === null)
-          throw toolRefusal('invalid_input', 'chat_gpt_responses needs llmResponsesModel (the model LLM Responses asks, e.g. gpt-4.1-mini).')
+          throw refusal('invalid_input', 'sc_err_dfs_llm_model')
         next.updatedBy = by
         next.updatedAt = d.now()
         await d.dfs.saveSettings(next)
@@ -809,7 +810,7 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
         const ids = [...new Set(i.ids)]
         const known = new Set((await d.dfs.keywords({ ids })).map((k) => k.id))
         const unknown = ids.filter((id) => !known.has(id))
-        if (unknown.length > 0) throw toolRefusal('data_not_found', `No keyword ${unknown.join(', ')} (search_console.keywords lists them).`)
+        if (unknown.length > 0) throw refusal('data_not_found', 'sc_err_no_keyword', { ids: unknown.join(', ') })
         const rows = await d.dfs.decide(ids, i.status, by, d.now())
         return { keywords: rows.map((k) => ({ id: k.id, keyword: k.keyword, status: k.status })) }
       },
@@ -844,7 +845,7 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
         if (i.ids) {
           const found = new Set(rows.map((k) => k.id))
           const other = [...new Set(i.ids)].filter((id) => !found.has(id))
-          if (other.length > 0) throw toolRefusal('data_not_found', `No target keyword ${other.join(', ')} (search_console.keywords with status target lists them).`)
+          if (other.length > 0) throw refusal('data_not_found', 'sc_err_no_target_keyword', { ids: other.join(', ') })
         }
         return progressView(d, rows, i.siteUrl)
       },
@@ -912,5 +913,5 @@ export function createDataForSeoTools(deps: () => Promise<DfsDeps>): ToolDescrip
         return { results: (await d.dfs.geoResults(i)).map((r) => ({ ...r, at: r.at.toISOString() })) }
       },
     },
-  ]
+  ])
 }

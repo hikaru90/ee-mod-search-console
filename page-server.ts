@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { readerLocale } from 'eigen-sdk/official'
+import { searchConsoleMessages as msg } from './messages'
 import { error, fail } from '@sveltejs/kit'
 import { pageHost, toolErrorCode, toolErrorDetails, type PageErrorReport, type RegistryCall } from 'eigen-sdk/official'
 import type { ModuleRequestEvent } from 'eigen-sdk/official/ui/types'
@@ -27,10 +29,11 @@ export type Status = {
 }
 export type Property = Status['properties'][number]
 
-export async function member(locals: ModuleRequestEvent['locals']): Promise<{ ctx: RegistryCall; admin: boolean }> {
-  if (!locals.user) error(401, 'Sign in to see SEO.')
+export async function member(event: { request: Request; locals: ModuleRequestEvent['locals'] }): Promise<{ ctx: RegistryCall; admin: boolean }> {
+  const { locals } = event
+  if (!locals.user) error(401, msg.t('sc_err_sign_in', await readerLocale(event)))
   const m = await pageHost().member(locals.user.id)
-  if (!m) error(403, 'Only a member of this company sees its SEO numbers.')
+  if (!m) error(403, msg.t('sc_err_members_only', await readerLocale(event)))
   return { ctx: { principal: { id: m.id, kind: 'human', roles: m.roles }, requestId: randomUUID() }, admin: m.admin }
 }
 

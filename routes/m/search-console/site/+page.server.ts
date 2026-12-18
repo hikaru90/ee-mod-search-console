@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { readerLocale } from 'eigen-sdk/official'
+import { searchConsoleMessages as msg } from '../../../../messages'
 import { error, fail } from '@sveltejs/kit'
 import { pageHost, toolErrorCode, type RegistryCall } from 'eigen-sdk/official'
 import type { Actions, ModuleRequestEvent, PageServerLoad } from 'eigen-sdk/official/ui/types'
@@ -45,10 +47,11 @@ export type Suggestions = {
   undecided: string[]
 }
 
-async function member(locals: ModuleRequestEvent['locals']): Promise<RegistryCall> {
-  if (!locals.user) error(401, 'Sign in to see the SEO pages.')
+async function member(event: { request: Request; locals: ModuleRequestEvent['locals'] }): Promise<RegistryCall> {
+  const { locals } = event
+  if (!locals.user) error(401, msg.t('sc_err_sign_in_pages', await readerLocale(event)))
   const m = await pageHost().member(locals.user.id)
-  if (!m) error(403, 'Only a member of this company sees its SEO pages.')
+  if (!m) error(403, msg.t('sc_err_members_only_pages', await readerLocale(event)))
   return { principal: { id: m.id, kind: 'human', roles: m.roles }, requestId: randomUUID() }
 }
 
@@ -71,8 +74,8 @@ const field = (form: FormData, name: string): string => {
   return typeof v === 'string' ? v : ''
 }
 
-export const load = (async ({ locals, url }) => {
-  const ctx = await member(locals)
+export const load = (async ({ locals, request, url }) => {
+  const ctx = await member({ request, locals })
   const status = await run<Status>(ctx, 'search_console.status', {})
   const wanted = url.searchParams.get('site')
   const properties = status.properties
@@ -85,7 +88,7 @@ export const load = (async ({ locals, url }) => {
 export const actions = {
   /** search_console.crawl_site: asks; the background tick reads the site. */
   crawl: async ({ locals, request }) => {
-    const ctx = await member(locals)
+    const ctx = await member({ request, locals })
     const form = await request.formData()
     const input = { siteUrl: field(form, 'siteUrl'), engine: field(form, 'engine') }
     const out = await act('crawl', 'Reading the website', 'search_console.crawl_site', input, ctx)
@@ -93,7 +96,7 @@ export const actions = {
   },
   /** search_console.suggest_subpages: Jev judges the queries against the pages (takes a while). */
   suggest: async ({ locals, request }) => {
-    const ctx = await member(locals)
+    const ctx = await member({ request, locals })
     const form = await request.formData()
     const input = { siteUrl: field(form, 'siteUrl'), engine: field(form, 'engine') }
     const out = await act<Suggestions>('suggest', 'Suggesting subpages', 'search_console.suggest_subpages', input, ctx)

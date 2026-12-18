@@ -1,4 +1,6 @@
 import { error, redirect } from '@sveltejs/kit'
+import { readerLocale } from 'eigen-sdk/official'
+import { searchConsoleMessages as msg } from '../../../../messages'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import type { PageErrorReport } from 'eigen-sdk/official'
 import type { DfsPrices, DfsStatus, GeoQuestionItem, KeywordItem, ResearchItem } from '../../../../dataforseo/tools'
@@ -27,8 +29,8 @@ const listOf = (text: string, sep: RegExp): string[] =>
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
 
-export const load = (async ({ locals, url }) => {
-  const { ctx, admin } = await member(locals)
+export const load = (async ({ locals, request, url }) => {
+  const { ctx, admin } = await member({ request, locals })
   const [dfs, search] = await Promise.all([run<DfsStatus>(ctx, 'search_console.dataforseo_status', {}), run<Status>(ctx, 'search_console.status', {})])
   const googleSites = search.properties.filter((p) => p.engine === 'google').map((p) => p.siteUrl)
   const wantedSite = url.searchParams.get('site')
@@ -36,7 +38,7 @@ export const load = (async ({ locals, url }) => {
 
   const researchParam = url.searchParams.get('research')
   const researchId = researchParam === null ? null : Number(researchParam)
-  if (researchId !== null && !Number.isInteger(researchId)) error(400, `Unknown research "${researchParam}".`)
+  if (researchId !== null && !Number.isInteger(researchId)) error(400, msg.t('sc_err_unknown_research', await readerLocale({ request, locals }), { research: researchParam ?? '' }))
 
   // What paid buttons cost, for the admins who press them (asks the Cloud; a failure is shown, not a crash).
   let prices: DfsPrices | null = null
@@ -64,7 +66,7 @@ export const load = (async ({ locals, url }) => {
   const counts = { target: 0, idea: 0, dismissed: 0 } as Record<Filter, number>
   for (const k of list.keywords) counts[k.status] += 1
   const asked = url.searchParams.get('status')
-  if (asked !== null && !FILTERS.includes(asked as Filter)) error(400, `Unknown keyword status "${asked}": use target, idea or dismissed.`)
+  if (asked !== null && !FILTERS.includes(asked as Filter)) error(400, msg.t('sc_err_unknown_keyword_status', await readerLocale({ request, locals }), { asked }))
   const filter: Filter = (asked as Filter | null) ?? (researchId !== null || counts.target === 0 ? 'idea' : 'target')
   const research = researchId !== null ? (researches.researches.find((r) => r.id === researchId) ?? null) : null
 
@@ -97,7 +99,7 @@ const here = (params: Record<string, string>) => `${SEARCH_CONSOLE_PAGE}/keyword
 export const actions = {
   /** search_console.keyword_research: the ideas it found are shown next. */
   research: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const seeds = listOf(field(await request.formData(), 'seeds'), /[,\n]/)
     const out = await act<{ research: { id: number } }>('research', 'Researching keywords', 'search_console.keyword_research', { seeds }, ctx)
     if (out.ok) redirect(303, here({ status: 'idea', research: String(out.value.research.id) }))
@@ -105,7 +107,7 @@ export const actions = {
   },
   /** search_console.keywords_decide: the selected keywords become targets, dismissed or ideas again. */
   decide: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const form = await request.formData()
     const ids = form
       .getAll('id')
@@ -117,7 +119,7 @@ export const actions = {
   },
   /** search_console.keywords_add: targets by name; their numbers come with the next refresh. */
   add: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const keywords = listOf(field(await request.formData(), 'keywords'), /[,\n]/)
     const out = await act('add', 'Adding target keywords', 'search_console.keywords_add', { keywords }, ctx)
     if (out.ok) redirect(303, here({ status: 'target' }))
@@ -125,7 +127,7 @@ export const actions = {
   },
   /** search_console.plan_start for a target on the Google property: the plan's own page follows it. */
   plan: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const form = await request.formData()
     const input = { keyword: field(form, 'keyword'), siteUrl: field(form, 'siteUrl'), engine: 'google' }
     const out = await act<{ id: string }>('plan', 'Starting a keyword plan', 'search_console.plan_start', input, ctx)
@@ -134,7 +136,7 @@ export const actions = {
   },
   /** search_console.geo_questions_set: the whole list, one question per line. */
   geo: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const questions = listOf(field(await request.formData(), 'questions'), /\n/).map((question) => ({ question }))
     const out = await act('geo', 'Saving the AI questions', 'search_console.geo_questions_set', { questions }, ctx)
     return out.ok ? { action: 'geo' as const, ok: true as const } : out.failure

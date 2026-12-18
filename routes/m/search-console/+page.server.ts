@@ -1,4 +1,6 @@
 import { error, redirect } from '@sveltejs/kit'
+import { readerLocale } from 'eigen-sdk/official'
+import { searchConsoleMessages as msg } from '../../../messages'
 import type { RegistryCall } from 'eigen-sdk/official'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { act, field, member, run, type Engine, type Property, type Status } from '../../../page-server'
@@ -47,21 +49,21 @@ async function reportFor(ctx: RegistryCall, p: Property, days: DayRange): Promis
   return { range: q.range, queries: q.queries, pages: pg.pages }
 }
 
-function choiceOf(url: URL): RangeChoice {
+async function choiceOf(url: URL, event: { request: Request; locals: unknown }): Promise<RangeChoice> {
   try {
     return rangeChoiceOf(url.searchParams)
   } catch (err) {
-    if (err instanceof RangeParamError) error(400, err.message)
+    if (err instanceof RangeParamError) error(400, msg.t(err.key, await readerLocale(event), err.params))
     throw err
   }
 }
 
-export const load = (async ({ locals, url }) => {
-  const { ctx, admin } = await member(locals)
+export const load = (async ({ locals, request, url }) => {
+  const { ctx, admin } = await member({ request, locals })
   const asked = url.searchParams.get('engine') ?? 'google'
-  if (!VIEWS.includes(asked as View)) error(400, `Unknown view "${asked}": use google, bing or both.`)
+  if (!VIEWS.includes(asked as View)) error(400, msg.t('sc_err_unknown_view', await readerLocale({ request, locals }), { asked }))
   const view = asked as View
-  const choice = choiceOf(url)
+  const choice = await choiceOf(url, { request, locals })
   const last = lastCompleteDay(new Date())
   const days = rangeDays(choice, last)
   const status = await run<Status>(ctx, 'search_console.status', {})
@@ -116,7 +118,7 @@ export const load = (async ({ locals, url }) => {
 export const actions = {
   /** search_console.plan_start: the plan runs in the background; its own page follows it. */
   plan: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const form = await request.formData()
     const input = { keyword: field(form, 'keyword'), siteUrl: field(form, 'siteUrl'), engine: field(form, 'engine') }
     const out = await act<{ id: string }>('plan', 'Starting a keyword plan', 'search_console.plan_start', input, ctx)

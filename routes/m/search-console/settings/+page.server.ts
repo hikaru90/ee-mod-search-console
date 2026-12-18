@@ -33,8 +33,8 @@ async function listed<T>(wanted: boolean, attempted: string, tool: string, ask: 
   }
 }
 
-export const load = (async ({ locals }) => {
-  const { ctx, admin } = await member(locals)
+export const load = (async ({ locals, request }) => {
+  const { ctx, admin } = await member({ request, locals })
   const [status, dfs] = await Promise.all([run<Status>(ctx, 'search_console.status', {}), run<DfsStatus>(ctx, 'search_console.dataforseo_status', {})])
   const [google, bing] = await Promise.all([
     listed(admin && status.you?.connected === true, 'Listing the Search Console properties of your Google account', 'search_console.sites', () =>
@@ -72,15 +72,15 @@ export const load = (async ({ locals }) => {
 
 export const actions = {
   /** search_console.connect: off to Google's sign-in, back here afterwards. */
-  connect: async ({ locals }) => {
-    const { ctx } = await member(locals)
+  connect: async ({ locals, request }) => {
+    const { ctx } = await member({ request, locals })
     const out = await act<{ authorizationUrl: string }>('connect', 'Connecting Search Console', 'search_console.connect', {}, ctx)
     if (out.ok) redirect(303, out.value.authorizationUrl)
     return out.failure
   },
   /** search_console.add_property: the picked site; its backfill starts in the background. Then to its numbers. */
   add: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const form = await request.formData()
     const siteUrl = field(form, 'siteUrl')
     const engine = field(form, 'engine')
@@ -90,7 +90,7 @@ export const actions = {
   },
   /** search_console.sync_now: asks; the background tick runs it. */
   sync: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const form = await request.formData()
     const siteUrl = field(form, 'siteUrl')
     const engine = field(form, 'engine')
@@ -98,48 +98,48 @@ export const actions = {
     return out.ok ? { action: 'sync' as const, ok: true as const, siteUrl } : out.failure
   },
   /** search_console.disconnect: the stored Google access goes; the numbers stay. */
-  disconnect: async ({ locals }) => {
-    const { ctx } = await member(locals)
+  disconnect: async ({ locals, request }) => {
+    const { ctx } = await member({ request, locals })
     const out = await act('disconnect', 'Disconnecting Search Console', 'search_console.disconnect', {}, ctx)
     return out.ok ? { action: 'disconnect' as const, ok: true as const } : out.failure
   },
   /** search_console.bing_connect: the pasted Bing Webmaster Tools API key (redacted in any error report). */
   bingConnect: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const apiKey = field(await request.formData(), 'apiKey')
     const out = await act('bingConnect', 'Connecting Bing Webmaster Tools', 'search_console.bing_connect', { apiKey }, ctx)
     return out.ok ? { action: 'bingConnect' as const, ok: true as const } : out.failure
   },
   /** search_console.bing_disconnect: the stored key goes; the numbers stay. */
-  bingDisconnect: async ({ locals }) => {
-    const { ctx } = await member(locals)
+  bingDisconnect: async ({ locals, request }) => {
+    const { ctx } = await member({ request, locals })
     const out = await act('bingDisconnect', 'Disconnecting Bing Webmaster Tools', 'search_console.bing_disconnect', {}, ctx)
     return out.ok ? { action: 'bingDisconnect' as const, ok: true as const } : out.failure
   },
   /** search_console.dataforseo_connect: the API login and password (checked with DataForSEO first; redacted in any error report). */
   dfsConnect: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const form = await request.formData()
     const out = await act<{ balanceUsd: number | null }>('dfsConnect', 'Connecting DataForSEO', 'search_console.dataforseo_connect', { login: field(form, 'login'), password: field(form, 'password') }, ctx)
     return out.ok ? { action: 'dfsConnect' as const, ok: true as const, balanceUsd: out.value.balanceUsd } : out.failure
   },
   /** search_console.dataforseo_use_managed: eigenEnterprise's data account, billed from the credit, with the confirmed monthly limit (EUR). */
   dfsUseManaged: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const limit = field(await request.formData(), 'monthlyLimitEur').trim()
     const input = limit === '' ? {} : { monthlyLimitEur: Number(limit.replace(',', '.')) }
     const out = await act('dfsUseManaged', 'Switching to eigenEnterprise’s data account', 'search_console.dataforseo_use_managed', input, ctx)
     return out.ok ? { action: 'dfsUseManaged' as const, ok: true as const } : out.failure
   },
   /** search_console.dataforseo_disconnect: either mode ends (the sealed login goes, or the credit is no longer billed); everything stored stays. */
-  dfsDisconnect: async ({ locals }) => {
-    const { ctx } = await member(locals)
+  dfsDisconnect: async ({ locals, request }) => {
+    const { ctx } = await member({ request, locals })
     const out = await act('dfsDisconnect', 'Disconnecting DataForSEO', 'search_console.dataforseo_disconnect', {}, ctx)
     return out.ok ? { action: 'dfsDisconnect' as const, ok: true as const } : out.failure
   },
   /** search_console.dataforseo_settings_set: the whole form (an empty field clears it); the form carries the limit of the connection's mode only, so the other one stays. */
   dfsSettings: async ({ locals, request }) => {
-    const { ctx } = await member(locals)
+    const { ctx } = await member({ request, locals })
     const form = await request.formData()
     const text = (name: string): string | null => field(form, name).trim() || null
     const amount = (name: string): Record<string, number | null> => {

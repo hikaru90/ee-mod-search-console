@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { refusal } from '../refusal'
 import { toolRefusal, type Locale, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { normalizeKeyword } from '../keyword-plan/plan'
 import { propertyOf } from '../properties'
@@ -193,13 +194,13 @@ function planView(r: KeywordPlanRecord, p: SearchConsoleProperty) {
 
 /** The person who asks: the tick acts as them later (their Jev and model costs, their permission on the Website tools). */
 function askerOf(ctx: ToolContext): string {
-  if (ctx.principal.kind !== 'human') throw toolRefusal('no_person', 'A keyword plan is asked for by a person (the tick acts as them later); this principal acts for no one.')
+  if (ctx.principal.kind !== 'human') throw refusal('no_person', 'sc_err_plan_person_only')
   return ctx.principal.id
 }
 
 async function planOf(d: SearchConsoleDeps, id: string): Promise<{ r: KeywordPlanRecord; p: SearchConsoleProperty }> {
   const r = await d.plans.get(id)
-  if (!r) throw toolRefusal('data_not_found', `There is no keyword plan ${id} (search_console.plan_list lists them).`)
+  if (!r) throw refusal('data_not_found', 'sc_err_no_plan', { id })
   const p = await d.store.property(r.propertyId)
   if (!p) throw new Error(`search-console: the plan ${id} names no property`)
   return { r, p }

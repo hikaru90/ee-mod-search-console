@@ -1,4 +1,6 @@
-import { toolErrorCode, toolRefusal, type ChatMessage, type ToolContext } from 'eigen-sdk/official'
+import { companyLocale, toolErrorCode, toolRefusal, type ChatMessage, type ToolContext } from 'eigen-sdk/official'
+import { refusal } from '../refusal'
+import { searchConsoleMessages } from '../messages'
 import { keywordPlan, type KeywordPlanDeps } from '../keyword-plan/plan'
 import { fromSiteInventory, urlKey } from '../keyword-plan/site-read'
 import { siteEdit, type SiteEditOutcome } from '../keyword-plan/site-edit'
@@ -96,7 +98,7 @@ async function workOut(d: PlanJobDeps, p: PlanSummary): Promise<PlanOutcome> {
     return { id: p.id, status: 'failed', error }
   }
   const call = await d.personCall(p.requestedBy)
-  if (!call) return fail(`${p.requestedBy}, who asked for this plan, is no member of the company any more.`)
+  if (!call) return fail(searchConsoleMessages.t('sc_job_asker_gone', await companyLocale(), { person: p.requestedBy }))
   try {
     const property = await d.store.property(p.propertyId)
     if (!property) throw new Error(`no property ${p.propertyId}`)
@@ -175,13 +177,13 @@ const queued = (at: Date): DeployState => ({ state: 'queued', queuedAt: at.toISO
 
 async function mustPlan(d: Pick<PlanJobDeps, 'plans'>, id: string): Promise<KeywordPlanRecord> {
   const r = await d.plans.get(id)
-  if (!r) throw toolRefusal('data_not_found', `There is no keyword plan ${id} (search_console.plan_list lists them).`)
+  if (!r) throw refusal('data_not_found', 'sc_err_no_plan', { id })
   return r
 }
 
 /** The person a click is: Apply and Undo commit in their name (the assistant acting for a person is that person). */
 function personOf(ctx: ToolContext): string {
-  if (ctx.principal.kind !== 'human') throw toolRefusal('no_person', 'Applying a change to the site is a person’s decision; this principal acts for no one.')
+  if (ctx.principal.kind !== 'human') throw refusal('no_person', 'sc_err_apply_person_only')
   return ctx.principal.id
 }
 
@@ -206,13 +208,13 @@ export async function applyPlan(d: Pick<PlanJobDeps, 'now' | 'plans' | 'callTool
   const r = await mustPlan(d, id)
   if (r.status === 'applied' && r.applied?.deploy.state === 'failed') {
     const again = await d.plans.update(id, { applied: { ...r.applied, deploy: queued(d.now()) } }, d.now(), ['applied'])
-    if (!again) throw toolRefusal('data_conflict', 'The plan changed while its deploy was asked for again; reload it.')
+    if (!again) throw refusal('data_conflict', 'sc_err_plan_changed')
     return { id, status: 'applied', commit: r.applied.commit, url: r.applied.url, deploy: 'queued' }
   }
-  if (r.status !== 'ready') throw toolRefusal('invalid_input', `This plan is ${r.status.replace('_', ' ')}; only a ready plan is applied.`)
-  if (!r.change) throw toolRefusal('not_configured', 'This plan has no change to the site’s source (search_console.plan_get says why); apply its text by hand.')
+  if (r.status !== 'ready') throw refusal('invalid_input', 'sc_err_plan_not_ready', { status: { msg: `sc_plan_status_${r.status}` as const } })
+  if (!r.change) throw refusal('not_configured', 'sc_err_plan_no_change')
   const held = await d.plans.update(id, { status: 'applying' }, d.now(), ['ready'])
-  if (!held) throw toolRefusal('data_conflict', 'The plan is being applied already.')
+  if (!held) throw refusal('data_conflict', 'sc_err_plan_applying')
   const change = r.change
   let raw: unknown
   try {
@@ -240,14 +242,14 @@ export async function undoPlan(d: Pick<PlanJobDeps, 'now' | 'plans' | 'callTool'
   const r = await mustPlan(d, id)
   if (r.status === 'undone' && r.undo?.deploy.state === 'failed') {
     const again = await d.plans.update(id, { undo: { ...r.undo, deploy: queued(d.now()) } }, d.now(), ['undone'])
-    if (!again) throw toolRefusal('data_conflict', 'The plan changed while its deploy was asked for again; reload it.')
+    if (!again) throw refusal('data_conflict', 'sc_err_plan_changed')
     return { id, status: 'undone', commit: r.undo.commit, url: r.undo.url, deploy: 'queued' }
   }
-  if (r.status !== 'applied' || !r.applied || !r.change) throw toolRefusal('invalid_input', `This plan is ${r.status.replace('_', ' ')}; only an applied plan is undone.`)
+  if (r.status !== 'applied' || !r.applied || !r.change) throw refusal('invalid_input', 'sc_err_plan_not_applied', { status: { msg: `sc_plan_status_${r.status}` as const } })
   if (r.applied.deploy.state === 'queued' || r.applied.deploy.state === 'running')
-    throw toolRefusal('invalid_input', 'The change is still being deployed; undo it once the deploy has finished.')
+    throw refusal('invalid_input', 'sc_err_plan_deploying')
   const held = await d.plans.update(id, { status: 'applying' }, d.now(), ['applied'])
-  if (!held) throw toolRefusal('data_conflict', 'The plan is being changed already.')
+  if (!held) throw refusal('data_conflict', 'sc_err_plan_changing')
   const change = r.change
   let raw: unknown
   try {
@@ -290,7 +292,7 @@ export async function runDeploys(d: PlanJobDeps): Promise<DeployOutcome[]> {
       if (!c) continue
       const now = d.now()
       if (c.deploy.state === 'running' && c.deploy.startedAt && now.getTime() - Date.parse(c.deploy.startedAt) > DEPLOY_STALE_MS) {
-        const error = 'The deploy was interrupted (the server restarted). Deploy again.'
+        const error = searchConsoleMessages.t('sc_job_deploy_interrupted', await companyLocale())
         await d.plans.update(s.id, commitPatch(which, { ...c, deploy: { ...c.deploy, state: 'failed', endedAt: now.toISOString(), error } }), now)
         out.push({ id: s.id, which, state: 'failed', error })
         continue
@@ -302,7 +304,7 @@ export async function runDeploys(d: PlanJobDeps): Promise<DeployOutcome[]> {
       let deploy: DeployState
       const call = await d.personCall(c.by)
       if (!call) {
-        deploy = { ...c.deploy, state: 'failed', startedAt: started, endedAt: d.now().toISOString(), error: `${c.by}, who clicked, is no member of the company any more.`, code: null }
+        deploy = { ...c.deploy, state: 'failed', startedAt: started, endedAt: d.now().toISOString(), error: searchConsoleMessages.t('sc_job_clicker_gone', await companyLocale(), { person: c.by }), code: null }
       } else {
         try {
           const live = answerOf(WEBSITE_TOOLS.appDeploy, deployOut, await d.callTool(WEBSITE_TOOLS.appDeploy, { name: c.app }, call))

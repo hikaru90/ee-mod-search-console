@@ -1,4 +1,5 @@
 import type { BingClient } from './api/bing'
+import { inCallerLanguage, refusal } from './refusal'
 import type { SearchConsoleClient } from './api/client'
 import type { SyncDeps } from './sync/sync'
 import { z } from 'zod'
@@ -91,7 +92,7 @@ const ADMIN = { roles: ['admin'] }
 /** The person a connection belongs to: only a person signs in with Google. */
 function personOf(ctx: ToolContext): string {
   if (ctx.principal.kind !== 'human')
-    throw toolRefusal('no_person', 'Only a person signs in with Google for Search Console; this principal acts for no one.')
+    throw refusal('no_person', 'sc_err_google_person_only')
   return ctx.principal.id
 }
 
@@ -146,7 +147,7 @@ const rangeInput = {
 
 
 function rangeOf(d: SearchConsoleDeps, input: { from?: string; to?: string; days: number }): DayRange {
-  if ((input.from === undefined) !== (input.to === undefined)) throw toolRefusal('invalid_input', 'Give both from and to, or neither (then the last `days` days).')
+  if ((input.from === undefined) !== (input.to === undefined)) throw refusal('invalid_input', 'sc_err_from_to_or_neither')
   if (input.from !== undefined && input.to !== undefined) {
     try {
       assertDay(input.from)
@@ -154,7 +155,7 @@ function rangeOf(d: SearchConsoleDeps, input: { from?: string; to?: string; days
     } catch (err) {
       throw toolRefusal('invalid_input', err instanceof Error ? err.message : String(err))
     }
-    if (input.from > input.to) throw toolRefusal('invalid_input', `from (${input.from}) is after to (${input.to}).`)
+    if (input.from > input.to) throw refusal('invalid_input', 'sc_err_from_after_to', { from: input.from, to: input.to })
     return { from: input.from, to: input.to }
   }
   const to = lastCompleteDay(d.now())
@@ -398,8 +399,8 @@ async function readSite(d: SearchConsoleDeps, p: SearchConsoleProperty): Promise
   const crawl = await d.site.crawl(p.id)
   const pages = await d.site.pages(p.id)
   if (pages.length === 0) {
-    const why = crawl.last?.status === 'failed' ? ` The last reading failed: ${crawl.last.error}` : crawl.last?.status === 'running' || crawl.requestedAt ? ' A reading is under way.' : ''
-    throw toolRefusal('not_configured', `The site of ${p.siteUrl} has not been read yet (search_console.crawl_site).${why}`)
+    const why = crawl.last?.status === 'failed' ? 'sc_err_site_unread_failed' : crawl.last?.status === 'running' || crawl.requestedAt ? 'sc_err_site_unread_running' : 'sc_err_site_unread'
+    throw refusal('not_configured', why, { siteUrl: p.siteUrl, error: crawl.last?.error ?? '' })
   }
   return { readAt: pages.reduce((a, x) => (x.fetchedAt > a ? x.fetchedAt : a), pages[0].fetchedAt), pages }
 }
@@ -451,7 +452,7 @@ const keywordPlanInput = z.object({
 })
 
 export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>): ToolDescriptor[] {
-  return [
+  return inCallerLanguage([
     {
       name: 'search_console.status',
       module: SEARCH_CONSOLE_MODULE_ID,
@@ -539,7 +540,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const ownerId = personOf(ctx)
         const d = await deps()
         const grant = await d.oauth.grant(ownerId, 'google')
-        if (!grant) throw toolRefusal('not_configured', 'You have not signed in with Google for Search Console yet (search_console.connect).')
+        if (!grant) throw refusal('not_configured', 'sc_err_google_not_signed_in')
         const [sites, props] = await Promise.all([d.clientForOwner(ownerId).listSites(), d.store.properties()])
         const added = new Set(props.filter((p) => p.engine === 'google').map((p) => p.siteUrl))
         return {
@@ -567,27 +568,22 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const d = await deps()
         const taken = (await d.store.properties()).find((p) => p.siteUrl === i.siteUrl)
         if (taken)
-          throw toolRefusal(
-            'data_conflict',
-            taken.engine === i.engine
-              ? `${i.siteUrl} is already added.`
-              : `${i.siteUrl} is already added for ${taken.engine}; one site URL can be added for one engine only (for now).`,
-          )
+          throw refusal('data_conflict', taken.engine === i.engine ? 'sc_err_already_added' : 'sc_err_already_added_other_engine', { siteUrl: i.siteUrl, engine: taken.engine })
         if (i.engine === 'bing') {
-          if (i.country || i.device) throw toolRefusal('invalid_input', 'Bing gives no country or device rows; add a Bing property without country/device.')
-          if (!(await d.store.bingConnection())) throw toolRefusal('not_configured', 'Bing Webmaster Tools is not connected yet (search_console.bing_connect).')
+          if (i.country || i.device) throw refusal('invalid_input', 'sc_err_bing_no_country_device')
+          if (!(await d.store.bingConnection())) throw refusal('not_configured', 'sc_err_bing_not_connected')
           const site = (await viaBing(async () => (await d.bingClient()).userSites())).find((s) => s.siteUrl === i.siteUrl)
-          if (!site) throw toolRefusal('invalid_input', `The Bing key does not see the site ${i.siteUrl} (search_console.bing_sites lists the ones it sees).`)
-          if (!site.verified) throw toolRefusal('permission_denied', `${i.siteUrl} is not verified in Bing Webmaster Tools; Bing gives it no numbers.`)
+          if (!site) throw refusal('invalid_input', 'sc_err_bing_unseen_site', { siteUrl: i.siteUrl })
+          if (!site.verified) throw refusal('permission_denied', 'sc_err_bing_unverified', { siteUrl: i.siteUrl })
           const p = await d.store.addProperty({ engine: 'bing', siteUrl: i.siteUrl, connectionId: connectionIdOf(ownerId, 'bing'), queryDimensions: { country: false, device: false } }, d.now())
           return { engine: p.engine, siteUrl: p.siteUrl, queryDimensions: p.queryDimensions, sync: 'queued' as const }
         }
         if (!(await d.oauth.grant(ownerId, 'google')))
-          throw toolRefusal('not_configured', 'You have not signed in with Google for Search Console yet (search_console.connect).')
+          throw refusal('not_configured', 'sc_err_google_not_signed_in')
         const site = (await d.clientForOwner(ownerId).listSites()).find((s) => s.siteUrl === i.siteUrl)
-        if (!site) throw toolRefusal('invalid_input', `Your Google account does not see the Search Console property ${i.siteUrl} (search_console.sites lists the ones it sees).`)
+        if (!site) throw refusal('invalid_input', 'sc_err_google_unseen_site', { siteUrl: i.siteUrl })
         if (site.permissionLevel === UNVERIFIED)
-          throw toolRefusal('permission_denied', `Your Google account is not a verified user of ${i.siteUrl}; Google gives it no numbers.`)
+          throw refusal('permission_denied', 'sc_err_google_unverified', { siteUrl: i.siteUrl })
         const p = await d.store.addProperty({ engine: 'google', siteUrl: i.siteUrl, connectionId: connectionIdOf(ownerId), queryDimensions: { country: i.country, device: i.device } }, d.now())
         return { engine: p.engine, siteUrl: p.siteUrl, queryDimensions: p.queryDimensions, sync: 'queued' as const }
       },
@@ -632,7 +628,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         if (i.siteUrl !== undefined) targets = [await propertyOf(d, i.siteUrl, i.engine)]
         else {
           targets = (await d.store.properties()).filter((p) => i.engine === undefined || p.engine === i.engine)
-          if (targets.length === 0) throw toolRefusal('not_configured', `No ${i.engine ?? 'search'} property is added yet.`)
+          if (targets.length === 0) throw refusal('not_configured', i.engine === 'bing' ? 'sc_err_no_bing_property_yet' : i.engine === 'google' ? 'sc_err_no_google_property_yet' : 'sc_err_no_property_yet')
         }
         const at = d.now()
         const results = []
@@ -694,7 +690,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const i = pageReportInput.parse(input)
         const p = await propertyOf(d, i.siteUrl, i.engine)
         if (!(await d.store.pages(p.id)).some((x) => x.url === i.page))
-          throw toolRefusal('data_not_found', `Google has reported nothing for ${i.page} on ${p.siteUrl} (in the days stored so far).`)
+          throw refusal('data_not_found', 'sc_err_page_unreported', { page: i.page, siteUrl: p.siteUrl })
         const range = rangeOf(d, i)
         const [totalRows, series, queries] = await Promise.all([
           d.store.pageSums(p.id, range, { page: i.page }),
@@ -727,7 +723,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       handler: async (_ctx, input) => {
         const d = await deps()
         const i = changesInput.parse(input)
-        if ((i.before === undefined) !== (i.after === undefined)) throw toolRefusal('invalid_input', 'Give both before and after, or neither (then the last `days` days against the days before).')
+        if ((i.before === undefined) !== (i.after === undefined)) throw refusal('invalid_input', 'sc_err_before_after_or_neither')
         const p = await propertyOf(d, i.siteUrl, i.engine)
         const after = i.after ? rangeOf(d, { ...i.after, days: 1 }) : rangeOf(d, { days: i.days })
         const before = i.before ? rangeOf(d, { ...i.before, days: 1 }) : { from: addDays(after.from, -i.days), to: addDays(after.from, -1) }
@@ -795,7 +791,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       handler: async (_ctx, input) => {
         none.parse(input)
         const d = await deps()
-        if (!(await d.store.bingConnection())) throw toolRefusal('not_configured', 'Bing Webmaster Tools is not connected yet (search_console.bing_connect).')
+        if (!(await d.store.bingConnection())) throw refusal('not_configured', 'sc_err_bing_not_connected')
         const sites = await viaBing(async () => (await d.bingClient()).userSites())
         const added = new Set((await d.store.properties()).filter((p) => p.engine === 'bing').map((p) => p.siteUrl))
         return { sites: bingSitesOut(sites, added) }
@@ -880,7 +876,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const p = await propertyOf(d, i.siteUrl, i.engine)
         await readSite(d, p)
         const page = await d.site.page(p.id, i.url)
-        if (!page) throw toolRefusal('data_not_found', `${i.url} is not in the site inventory of ${p.siteUrl} (search_console.site_pages lists it).`)
+        if (!page) throw refusal('data_not_found', 'sc_err_page_not_in_inventory', { url: i.url, siteUrl: p.siteUrl })
         const links = await d.site.links(p.id)
         const here = new Set([page.url, page.finalUrl].filter((u): u is string => u !== null))
         return {
@@ -917,5 +913,5 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       },
     },
     ...createPlanTools(deps),
-  ]
+  ])
 }
