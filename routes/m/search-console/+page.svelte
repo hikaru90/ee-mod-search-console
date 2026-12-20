@@ -226,7 +226,7 @@
     <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-16 text-center" data-testid="seo-empty">
       <h2 class="text-base font-medium">{m.search_console_empty_title()}</h2>
       <p class="max-w-md text-sm text-muted-foreground">{data.admin ? m.search_console_empty_admin() : m.search_console_empty_member()}</p>
-      <Button href={settingsHref} size="lg">{m.search_console_open_settings()}</Button>
+      <Button href={settingsHref}>{m.search_console_open_settings()}</Button>
     </section>
   {:else if data.view === 'both' && data.pairs.length === 0}
     <section class="mt-6 rounded-2xl border border-dashed border-border px-6 py-12 text-center" data-testid="seo-both-empty">

@@ -14,5 +14,5 @@
 
 <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 {klass}" role="status" data-testid="dfs-buy-credit">
   <p class="text-sm">{m.dfs_out_of_credit()}</p>
-  <Button href={resolve('/settings/llm')} size="sm" data-testid="dfs-buy-credit-link">{m.dfs_buy_credit()}</Button>
+  <Button href={resolve('/settings/llm')} data-testid="dfs-buy-credit-link">{m.dfs_buy_credit()}</Button>
 </div>

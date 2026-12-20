@@ -103,7 +103,7 @@
             class="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground tabular-nums" />
         </label>
       </div>
-      <Button type="submit" size="sm" class="w-full">{m.search_console_range_apply()}</Button>
+      <Button type="submit" class="w-full">{m.search_console_range_apply()}</Button>
     </form>
   </Popover.Content>
 </Popover.Root>

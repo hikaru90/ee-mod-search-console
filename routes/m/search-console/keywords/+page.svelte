@@ -149,7 +149,7 @@
           {m.dfs_limit_missing()}
         {/if}
       </p>
-      {#if data.admin}<Button href={settingsHref} size="lg">{m.dfs_open_settings()}</Button>{/if}
+      {#if data.admin}<Button href={settingsHref}>{m.dfs_open_settings()}</Button>{/if}
     </section>
   {/if}
 
@@ -325,7 +325,7 @@
             placeholder={m.dfs_geo_questions_label()}
             value={data.questions.map((q) => q.question).join('\n')}
             data-testid="dfs-geo-questions" />
-          <Button type="submit" size="sm" variant="outline" data-testid="dfs-geo-save">{m.dfs_geo_save()}</Button>
+          <Button type="submit" variant="outline" data-testid="dfs-geo-save">{m.dfs_geo_save()}</Button>
           {#if geoEstimate}<span class="ml-2 text-xs text-muted-foreground tabular-nums" data-testid="dfs-geo-estimate">{m.dfs_estimate_geo_month({ amount: geoEstimate, n: geoCount })}</span>{/if}
           {#if form && 'ok' in form && form.action === 'geo'}<span class="ml-2 text-xs text-muted-foreground" role="status">{m.dfs_saved()}</span>{/if}
         </form>

@@ -77,7 +77,7 @@
         <form method="post" action="?/crawl" use:enhance>
           <input type="hidden" name="siteUrl" value={p.siteUrl} />
           <input type="hidden" name="engine" value={p.engine} />
-          <Button type="submit" size="sm" variant="outline" disabled={reading} data-testid="seo-site-read">{m.seo_site_read()}</Button>
+          <Button type="submit" variant="outline" disabled={reading} data-testid="seo-site-read">{m.seo_site_read()}</Button>
         </form>
       </div>
       <p class="text-xs text-foreground/60">{m.seo_site_read_help()}</p>
@@ -98,7 +98,7 @@
           }}>
           <input type="hidden" name="siteUrl" value={p.siteUrl} />
           <input type="hidden" name="engine" value={p.engine} />
-          <Button type="submit" size="sm" disabled={suggesting || !data.site} data-testid="seo-site-suggest-button">{m.seo_site_suggest()}</Button>
+          <Button type="submit" disabled={suggesting || !data.site} data-testid="seo-site-suggest-button">{m.seo_site_suggest()}</Button>
         </form>
       </div>
       {#if !data.site}

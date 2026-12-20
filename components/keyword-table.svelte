@@ -110,7 +110,7 @@
     {#each picked as id (id)}<input type="hidden" name="id" value={id} />{/each}
     <span class="mr-1 text-xs text-muted-foreground">{m.dfs_selected({ n: picked.length })}</span>
     {#each DECISIONS as d (d.status)}
-      <Button type="submit" name="status" value={d.status} size="sm" variant={d.status === 'target' ? 'default' : 'outline'} disabled={deciding} data-testid={`dfs-decide-${d.status}`}>
+      <Button type="submit" name="status" value={d.status} variant={d.status === 'target' ? 'default' : 'outline'} disabled={deciding} data-testid={`dfs-decide-${d.status}`}>
         {d.label()}
       </Button>
     {/each}
@@ -199,7 +199,7 @@
               <form method="post" action="?/plan">
                 <input type="hidden" name="keyword" value={row.keyword} />
                 <input type="hidden" name="siteUrl" value={planSite} />
-                <Button type="submit" size="sm" variant="ghost" title={m.dfs_plan_title({ keyword: row.keyword })} data-testid="dfs-plan">{m.dfs_plan()}</Button>
+                <Button type="submit" variant="ghost" title={m.dfs_plan_title({ keyword: row.keyword })} data-testid="dfs-plan">{m.dfs_plan()}</Button>
               </form>
             </td>
           {/if}

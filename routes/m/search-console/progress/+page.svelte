@@ -106,7 +106,7 @@
     <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center" data-testid="prog-empty">
       <h2 class="text-base font-medium">{m.prog_title()}</h2>
       <p class="max-w-lg text-sm text-muted-foreground">{m.prog_empty()}</p>
-      <Button href={keywordsHref} size="lg">{m.prog_open_keywords()}</Button>
+      <Button href={keywordsHref}>{m.prog_open_keywords()}</Button>
     </section>
   {:else}
     <section class="mt-6 overflow-hidden rounded-2xl border border-border bg-card" aria-label={m.prog_title()}>

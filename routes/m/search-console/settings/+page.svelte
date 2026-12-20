@@ -128,7 +128,7 @@
             <form method="post" action="?/sync" use:enhance>
               <input type="hidden" name="siteUrl" value={p.siteUrl} />
               <input type="hidden" name="engine" value={p.engine} />
-              <Button type="submit" size="sm" variant="outline" data-testid={`seo-sync-${p.engine}`}>{m.search_console_sync_now()}</Button>
+              <Button type="submit" variant="outline" data-testid={`seo-sync-${p.engine}`}>{m.search_console_sync_now()}</Button>
             </form>
           </li>
         {/each}
@@ -150,7 +150,7 @@
             <form method="post" action="?/add" use:enhance>
               <input type="hidden" name="siteUrl" value={s.siteUrl} />
               <input type="hidden" name="engine" value={engine} />
-              <Button type="submit" size="sm" variant="outline">{m.search_console_add()}</Button>
+              <Button type="submit" variant="outline">{m.search_console_add()}</Button>
             </form>
           </li>
         {/each}
@@ -196,7 +196,7 @@
             {data.status.you.account ? m.search_console_connected_as({ account: data.status.you.account }) : m.search_console_connected_unknown()}
           </span>
           <form method="post" action="?/disconnect" use:enhance>
-            <Button type="submit" size="sm" variant="outline" data-testid="search-console-disconnect">{m.search_console_disconnect()}</Button>
+            <Button type="submit" variant="outline" data-testid="search-console-disconnect">{m.search_console_disconnect()}</Button>
           </form>
         </div>
         {#if data.sitesError}
@@ -225,7 +225,7 @@
             {data.status.bing.connectedBy ? m.search_console_bing_connected_by({ name: data.status.bing.connectedBy }) : m.search_console_bing_connected()}{data.status.bing.connectedAt ? ` · ${when(data.status.bing.connectedAt)}` : ''}
           </span>
           <form method="post" action="?/bingDisconnect" use:enhance>
-            <Button type="submit" size="sm" variant="outline" data-testid="seo-bing-disconnect">{m.search_console_disconnect()}</Button>
+            <Button type="submit" variant="outline" data-testid="seo-bing-disconnect">{m.search_console_disconnect()}</Button>
           </form>
         </div>
         {#if data.bingSitesError}
@@ -275,7 +275,7 @@
             {/if}
           </span>
           <form method="post" action="?/dfsDisconnect" use:enhance>
-            <Button type="submit" size="sm" variant="outline" data-testid="seo-dfs-disconnect">{d.mode === 'managed' ? dm.dfs_stop_managed() : m.search_console_disconnect()}</Button>
+            <Button type="submit" variant="outline" data-testid="seo-dfs-disconnect">{d.mode === 'managed' ? dm.dfs_stop_managed() : m.search_console_disconnect()}</Button>
           </form>
         </div>
         {#if d.mode === 'managed' && offer && offer.available === false}
@@ -396,7 +396,7 @@
             </label>
           </fieldset>
           <div class="flex items-center gap-3">
-            <Button type="submit" size="sm" data-testid="seo-dfs-save">{dm.dfs_save()}</Button>
+            <Button type="submit" data-testid="seo-dfs-save">{dm.dfs_save()}</Button>
             {#if form && 'ok' in form && form.action === 'dfsSettings'}<span class="text-xs text-muted-foreground" role="status">{dm.dfs_saved()}</span>{/if}
           </div>
         </form>
