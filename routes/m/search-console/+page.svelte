@@ -243,27 +243,22 @@
     </section>
   {:else}
     <section class="mt-6 overflow-hidden rounded-2xl border border-border bg-card" aria-label={m.search_console_tables()}>
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-2">
-        <div class="flex" role="tablist" aria-label={m.search_console_tables()}>
-          {#each TABS as t (t.id)}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onclick={() => {
-                tab = t.id
-                rememberedTab.save(t.id)
-              }}
-              data-testid={`seo-tab-${t.id}`}
-              class="-mb-px border-b-2 px-4 py-2.5 text-sm transition-colors {tab === t.id
-                ? 'border-foreground font-medium text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'}">{t.label()}</button>
-          {/each}
-        </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border p-2">
+        <PillTabs
+          role="tablist"
+          label={m.search_console_tables()}
+          tabs={TABS.map((t) => ({ id: t.id, label: t.label() }))}
+          current={tab}
+          onselect={(id) => {
+            tab = id
+            rememberedTab.save(id)
+          }}
+          tabTestId={(id) => `seo-tab-${id}`}
+        />
         {#if data.view === 'bing'}
-          <p class="px-2 pb-2 text-xs text-muted-foreground">{m.search_console_bing_periods_note()}</p>
+          <p class="px-2 text-xs text-muted-foreground">{m.search_console_bing_periods_note()}</p>
         {:else if data.both}
-          <p class="px-2 pb-2 text-xs text-muted-foreground">
+          <p class="px-2 text-xs text-muted-foreground">
             {m.search_console_both_ranges({ googleFrom: data.both.google.range.from, googleTo: data.both.google.range.to, bingFrom: data.both.bing.range.from, bingTo: data.both.bing.range.to })}
           </p>
         {/if}

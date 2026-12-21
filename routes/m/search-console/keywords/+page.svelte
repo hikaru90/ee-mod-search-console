@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- the status filter and one research are this page + a query string */
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, resolve, Textarea, uiLocale, type PageProps, Heading } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, resolve, Textarea, uiLocale, type PageProps, Heading, PillTabs } from 'eigen-sdk/official/ui'
   import BuyCredit from '../../../../components/buy-credit.svelte'
   import KeywordTable from '../../../../components/keyword-table.svelte'
   import SeoTabs from '../../../../components/seo-tabs.svelte'
@@ -220,22 +220,15 @@
 
   {#if data.dfs.connected || data.counts.target + data.counts.idea + data.counts.dismissed > 0}
     <section class="mt-6 overflow-hidden rounded-2xl border border-border bg-card" aria-label={m.dfs_title()}>
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-2">
-        <div class="flex" role="tablist" aria-label={m.dfs_filter_label()}>
-          {#each FILTERS as f (f.id)}
-            <a
-              href={filterHref(f.id)}
-              role="tab"
-              aria-selected={data.filter === f.id}
-              data-testid={`dfs-filter-${f.id}`}
-              class="-mb-px border-b-2 px-4 py-2.5 text-sm transition-colors {data.filter === f.id
-                ? 'border-foreground font-medium text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'}">
-              {f.label()} <span class="text-xs text-muted-foreground tabular-nums">{data.counts[f.id]}</span>
-            </a>
-          {/each}
-        </div>
-        <p class="px-2 pb-2 text-xs text-muted-foreground">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border p-2">
+        <PillTabs
+          tabs={FILTERS.map((f) => ({ id: f.id, label: f.label(), href: filterHref(f.id), count: data.counts[f.id] }))}
+          current={data.filter}
+          label={m.dfs_filter_label()}
+          tabTestId={(id) => `dfs-filter-${id}`}
+          resolved
+        />
+        <p class="px-2 text-xs text-muted-foreground">
           {#if data.searchConsole}
             {m.dfs_google_help({ site: data.searchConsole.siteUrl })}
           {:else}
