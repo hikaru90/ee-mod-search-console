@@ -3,7 +3,8 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, Popover, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { onMount } from 'svelte'
+  import { Button, docTitle, enhance, ErrorNotice, Input, oneOf, PageFrame, PageHeader, Popover, rememberedValue, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
   import MetricsTable from '../../../components/metrics-table.svelte'
   import RangePicker from '../../../components/range-picker.svelte'
   import SeoTabs from '../../../components/seo-tabs.svelte'
@@ -66,6 +67,11 @@
   const keep = $derived<Record<string, string>>(currentSite ? { engine: data.view, site: currentSite } : { engine: data.view })
 
   let tab = $state<'queries' | 'pages'>('queries')
+  /** Queries · pages comes back when I return (owner 2026-12-21). */
+  const rememberedTab = rememberedValue('search-console-tab', oneOf(['queries', 'pages'] as const))
+  onMount(() => {
+    tab = rememberedTab.load() ?? tab
+  })
   let siteOpen = $state(false)
 
   const single = $derived(
@@ -246,7 +252,10 @@
               type="button"
               role="tab"
               aria-selected={tab === t.id}
-              onclick={() => (tab = t.id)}
+              onclick={() => {
+                tab = t.id
+                rememberedTab.save(t.id)
+              }}
               data-testid={`seo-tab-${t.id}`}
               class="-mb-px border-b-2 px-4 py-2.5 text-sm transition-colors {tab === t.id
                 ? 'border-foreground font-medium text-foreground'
