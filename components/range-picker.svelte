@@ -4,7 +4,7 @@
   import Check from '@lucide/svelte/icons/check'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, Popover, uiLocale } from 'eigen-sdk/official/ui'
+  import { Button, Item, Popover, uiLocale } from 'eigen-sdk/official/ui'
   import { searchConsoleMessages } from '../messages'
   import { RANGE_PRESETS, sameRange, type RangeChoice, type RangePreset } from '../range'
   import type { DayRange } from '../types'
@@ -62,20 +62,24 @@
     <nav class="flex flex-col" aria-label={m.search_console_range_label()} data-testid="seo-range-presets">
       {#each RANGE_PRESETS as p (p)}
         {@const current = sameRange(choice, { kind: 'preset', preset: p })}
-        <a
-          href={hrefFor({ kind: 'preset', preset: p })}
-          aria-current={current ? 'true' : undefined}
-          onclick={() => (open = false)}
-          class="flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm outline-none hover:bg-muted focus-visible:bg-muted {current ? 'font-medium' : ''}"
-          data-testid={`seo-range-${p}`}
-        >
-          {PRESET_LABEL[p]()}
-          {#if current}<Check class="size-4 text-foreground" aria-hidden="true" />{/if}
-        </a>
+        <Item.Root size="xs" class="justify-between {current ? 'font-medium' : ''}">
+          {#snippet child({ props })}
+            <a
+              {...props}
+              href={hrefFor({ kind: 'preset', preset: p })}
+              aria-current={current ? 'true' : undefined}
+              onclick={() => (open = false)}
+              data-testid={`seo-range-${p}`}
+            >
+              {PRESET_LABEL[p]()}
+              {#if current}<Check class="size-4 text-foreground" aria-hidden="true" />{/if}
+            </a>
+          {/snippet}
+        </Item.Root>
       {/each}
     </nav>
     <form method="get" class="mt-2 space-y-2 border-t border-border px-1 pt-3 pb-1" onsubmit={() => (open = false)} data-testid="seo-range-custom">
-      <p class="px-1.5 text-xs font-medium text-muted-foreground">{m.search_console_range_custom()}</p>
+      <p class="px-1.5 type-small text-muted-foreground">{m.search_console_range_custom()}</p>
       {#each Object.entries(keep) as [name, value] (name)}
         <input type="hidden" {name} {value} />
       {/each}

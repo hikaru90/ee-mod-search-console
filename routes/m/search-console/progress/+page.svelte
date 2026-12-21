@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- the property switch is this page + a query string */
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, nextSort, PageFrame, PageHeader, resolve, SortableHead, sortRows, uiLocale, type PageProps, type SortState } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, nextSort, PageFrame, PageHeader, resolve, SortableHead, sortRows, uiLocale, type PageProps, type SortState, Heading } from 'eigen-sdk/official/ui'
   import SeoTabs from '../../../../components/seo-tabs.svelte'
   import { dfsMessages } from '../../../../dataforseo/messages'
   import type { ProgressItem } from '../../../../dataforseo/tools'
@@ -103,7 +103,7 @@
 
   {#if data.keywords.length === 0}
     <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center" data-testid="prog-empty">
-      <h2 class="text-base font-medium">{m.prog_title()}</h2>
+      <Heading level={2}>{m.prog_title()}</Heading>
       <p class="max-w-lg text-sm text-muted-foreground">{m.prog_empty()}</p>
       <Button href={keywordsHref}>{m.prog_open_keywords()}</Button>
     </section>

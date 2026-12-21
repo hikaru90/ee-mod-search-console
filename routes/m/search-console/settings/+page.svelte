@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- a followed site links to the SEO page + its query string */
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, page, PageFrame, PageHeader, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, page, PageFrame, PageHeader, resolve, uiLocale, type PageProps, Heading } from 'eigen-sdk/official/ui'
   import { searchConsoleMessages } from '../../../../messages'
   import { planMessages } from '../../../../plans/messages'
   import BuyCredit from '../../../../components/buy-credit.svelte'
@@ -100,7 +100,7 @@
 {#snippet followed(props: Property[], testid: string)}
   {#if props.length > 0}
     <div class="space-y-2 border-t border-border pt-4">
-      <h3 class="text-sm font-medium">{m.search_console_added_properties()}</h3>
+      <Heading level={3}>{m.search_console_added_properties()}</Heading>
       <ul class="divide-y divide-border rounded-xl border border-border" data-testid={testid}>
         {#each props as p (p.siteUrl)}
           <li class="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
@@ -139,7 +139,7 @@
 
 {#snippet addable(rows: Array<{ siteUrl: string }>, engine: 'google' | 'bing', empty: string, testid: string)}
   <div class="space-y-2">
-    <h3 class="text-sm font-medium">{m.search_console_pick_site()}</h3>
+    <Heading level={3}>{m.search_console_pick_site()}</Heading>
     {#if rows.length === 0}
       <p class="text-xs text-muted-foreground">{empty}</p>
     {:else}
@@ -177,7 +177,7 @@
     {/if}
 
     <section class="space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="search-console-connection">
-      <h2 class="text-base font-medium">{m.search_console_google()}</h2>
+      <Heading level={2}>{m.search_console_google()}</Heading>
       {#if !data.status.google.configured}
         <!-- Hosted: Cloud's relay is the way and there is no Sign-in apps page; only say it is not reachable now. -->
         {#if page.data.shell?.hosted}
@@ -221,7 +221,7 @@
 
     <section class="space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-bing-connection">
       <div class="space-y-1">
-        <h2 class="text-base font-medium">{m.search_console_bing()}</h2>
+        <Heading level={2}>{m.search_console_bing()}</Heading>
         <p class="text-xs text-muted-foreground">{m.search_console_bing_periods_note()}</p>
       </div>
       {#if !data.admin}
@@ -260,7 +260,7 @@
 
     <section class="space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-dataforseo">
       <div class="space-y-1">
-        <h2 class="text-base font-medium">{dm.dfs_settings_title()}</h2>
+        <Heading level={2}>{dm.dfs_settings_title()}</Heading>
         <p class="text-xs text-muted-foreground">{dm.dfs_settings_help()}</p>
       </div>
       {#if !data.admin}
@@ -410,7 +410,7 @@
       {:else}
         <!-- Not connected: eigenEnterprise's data account (only when the Cloud offers it) or the company's own login. -->
         <div class="space-y-3 rounded-xl border border-border p-4" data-testid="seo-dfs-managed">
-          <h3 class="text-sm font-medium">{dm.dfs_choice_managed_title()}</h3>
+          <Heading level={3}>{dm.dfs_choice_managed_title()}</Heading>
           {#if offer && offer.available === true}
             <p class="text-xs text-muted-foreground">{dm.dfs_choice_managed_help()}</p>
             <form method="post" action="?/dfsUseManaged" use:enhance class="space-y-3">
@@ -438,7 +438,7 @@
           {/if}
         </div>
         <div class="space-y-3 rounded-xl border border-border p-4" data-testid="seo-dfs-own">
-          <h3 class="text-sm font-medium">{dm.dfs_choice_own_title()}</h3>
+          <Heading level={3}>{dm.dfs_choice_own_title()}</Heading>
           <p class="text-xs text-muted-foreground">{dm.dfs_choice_own_help()} {dm.dfs_login_help()}</p>
           <form method="post" action="?/dfsConnect" use:enhance class="flex flex-wrap items-center gap-2">
             <input
@@ -468,7 +468,7 @@
     {#if data.admin && data.sources.length > 0}
       <section class="space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-site-source">
         <div class="space-y-1">
-          <h2 class="text-base font-medium">{pm.site_source_title()}</h2>
+          <Heading level={2}>{pm.site_source_title()}</Heading>
           <p class="text-xs text-muted-foreground">{pm.site_source_help()}</p>
         </div>
         <ul class="divide-y divide-border rounded-xl border border-border">

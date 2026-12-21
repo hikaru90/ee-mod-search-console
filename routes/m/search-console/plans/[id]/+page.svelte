@@ -3,7 +3,7 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import { onMount } from 'svelte'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, invalidateAll, PageFrame, PageHeader, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, invalidateAll, PageFrame, PageHeader, resolve, uiLocale, type PageProps, Heading } from 'eigen-sdk/official/ui'
   import LineDiff from '../../../../../components/line-diff.svelte'
   import PlanStatus from '../../../../../components/plan-status.svelte'
   import { planMessages } from '../../../../../plans/messages'
@@ -103,7 +103,7 @@
 
     {#if text}
       <section class="space-y-3 rounded-2xl border border-border bg-card p-5" data-testid="seo-plan-verdict">
-        <p class="text-base leading-relaxed">{text.verdict}</p>
+        <p class="type-body leading-relaxed">{text.verdict}</p>
         <p class="text-sm leading-relaxed text-muted-foreground">{text.outlook}</p>
         {#each p.plan?.dataWarnings ?? [] as w (w)}
           <p class="text-xs text-muted-foreground">{WARNING[w]()}</p>
@@ -116,7 +116,7 @@
       <section class="space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-plan-change">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
-            <h2 class="text-base font-medium">{m.plan_change()}</h2>
+            <Heading level={2}>{m.plan_change()}</Heading>
             <p class="text-sm">{c.summary}</p>
             <p class="text-xs text-muted-foreground">{m.plan_change_where({ repo: c.repo, branch: c.branch, app: c.app })} · {short(c.rev)}</p>
           </div>
@@ -198,7 +198,7 @@
       {@const r = p.recheck}
       <section class="overflow-hidden rounded-2xl border border-border bg-card" data-testid="seo-plan-recheck">
         <div class="space-y-1 px-5 pt-4 pb-2">
-          <h2 class="text-base font-medium">{m.plan_recheck()}</h2>
+          <Heading level={2}>{m.plan_recheck()}</Heading>
           <p class="text-xs text-muted-foreground">{m.plan_recheck_ranges({ beforeFrom: r.before.from, beforeTo: r.before.to, afterFrom: r.after.from, afterTo: r.after.to })}</p>
         </div>
         <div class="overflow-x-auto">
@@ -238,13 +238,13 @@
         {@const w = plan.written}
         <section class="space-y-3 rounded-2xl border border-border bg-card p-5 text-sm" data-testid="seo-plan-written">
           {#if w.newPage}
-            <div><h3 class="text-xs text-muted-foreground">{m.plan_written_new_page()}</h3><p>{w.newPage.title} <span class="font-mono text-xs text-muted-foreground">/{w.newPage.slug}</span></p></div>
+            <div><Heading level={3} class="text-muted-foreground">{m.plan_written_new_page()}</Heading><p>{w.newPage.title} <span class="font-mono text-xs text-muted-foreground">/{w.newPage.slug}</span></p></div>
           {/if}
-          {#if w.title}<div><h3 class="text-xs text-muted-foreground">{m.plan_written_title()}</h3><p>{w.title}</p></div>{/if}
-          {#if w.description}<div><h3 class="text-xs text-muted-foreground">{m.plan_written_description()}</h3><p>{w.description}</p></div>{/if}
+          {#if w.title}<div><Heading level={3} class="text-muted-foreground">{m.plan_written_title()}</Heading><p>{w.title}</p></div>{/if}
+          {#if w.description}<div><Heading level={3} class="text-muted-foreground">{m.plan_written_description()}</Heading><p>{w.description}</p></div>{/if}
           {#if w.sections?.length}
             <div>
-              <h3 class="text-xs text-muted-foreground">{m.plan_written_sections()}</h3>
+              <Heading level={3} class="text-muted-foreground">{m.plan_written_sections()}</Heading>
               <ul class="mt-1 space-y-1">
                 {#each w.sections as s, i (i)}<li><span class="font-medium">{s.heading}</span> — <span class="text-muted-foreground">{s.covers}</span></li>{/each}
               </ul>
@@ -252,7 +252,7 @@
           {/if}
           {#if w.links?.length}
             <div>
-              <h3 class="text-xs text-muted-foreground">{m.plan_written_links()}</h3>
+              <Heading level={3} class="text-muted-foreground">{m.plan_written_links()}</Heading>
               <ul class="mt-1 space-y-1">
                 {#each w.links as l, i (i)}<li><span class="font-mono text-xs">{pagePath(l.fromUrl)}</span>: „{l.anchor}“ — <span class="text-muted-foreground">{l.sentence}</span></li>{/each}
               </ul>
@@ -262,7 +262,7 @@
       {/if}
 
       <section class="overflow-hidden rounded-2xl border border-border bg-card" data-testid="seo-plan-numbers">
-        <h2 class="px-5 pt-4 pb-2 text-base font-medium">{m.plan_numbers({ from: plan.range.from, to: plan.range.to })}</h2>
+        <Heading level={2} class="px-5 pt-4 pb-2">{m.plan_numbers({ from: plan.range.from, to: plan.range.to })}</Heading>
         <div class="overflow-x-auto">
           <table class="w-full min-w-[36rem] text-left text-sm">
             <thead class="text-xs text-muted-foreground">

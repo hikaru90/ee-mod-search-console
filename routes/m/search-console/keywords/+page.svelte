@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- the status filter and one research are this page + a query string */
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, resolve, Textarea, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, resolve, Textarea, uiLocale, type PageProps, Heading } from 'eigen-sdk/official/ui'
   import BuyCredit from '../../../../components/buy-credit.svelte'
   import KeywordTable from '../../../../components/keyword-table.svelte'
   import SeoTabs from '../../../../components/seo-tabs.svelte'
@@ -140,7 +140,7 @@
 
   {#if !ready}
     <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center" data-testid="dfs-setup">
-      <h2 class="text-base font-medium">{m.dfs_title()}</h2>
+      <Heading level={2}>{m.dfs_title()}</Heading>
       <p class="max-w-lg text-sm text-muted-foreground">
         {#if !data.dfs.connected}
           {data.admin ? m.dfs_not_connected_admin() : m.dfs_not_connected_member()}
@@ -154,9 +154,9 @@
 
   {#if data.admin && ready}
     <section class="mt-6 space-y-3 rounded-2xl border border-border bg-card p-5" data-testid="dfs-research">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="space-y-1">
-          <h2 class="text-base font-medium">{m.dfs_research_title()}</h2>
+          <Heading level={2}>{m.dfs_research_title()}</Heading>
           <p class="text-sm text-muted-foreground">{m.dfs_research_help()}</p>
         </div>
         {#if spendLine}
@@ -197,7 +197,7 @@
       {/if}
       {#if data.researches.length > 0}
         <div class="space-y-1.5 pt-1">
-          <h3 class="text-xs font-medium text-muted-foreground">{m.dfs_recent_research()}</h3>
+          <Heading level={3} class="text-muted-foreground">{m.dfs_recent_research()}</Heading>
           <ul class="flex flex-wrap gap-1.5" data-testid="dfs-researches">
             {#each data.researches as r (r.id)}
               <li>
@@ -261,7 +261,7 @@
 
   {#if data.admin && data.dfs.connected}
     <section class="mt-6 space-y-3 rounded-2xl border border-border bg-card p-5" data-testid="dfs-add">
-      <h2 class="text-base font-medium">{m.dfs_add_title()}</h2>
+      <Heading level={2}>{m.dfs_add_title()}</Heading>
       <form
         method="post"
         action="?/add"
@@ -281,7 +281,7 @@
   {#if data.questions.length > 0 || (data.admin && data.dfs.connected)}
     <section class="mt-6 space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="dfs-geo">
       <div class="space-y-1">
-        <h2 class="text-base font-medium">{m.dfs_geo_title()}</h2>
+        <Heading level={2}>{m.dfs_geo_title()}</Heading>
         <p class="text-sm text-muted-foreground">{m.dfs_geo_help()}</p>
         {#if s.geoEngines.length === 0}<p class="text-xs text-muted-foreground">{m.dfs_geo_off()}</p>{/if}
       </div>

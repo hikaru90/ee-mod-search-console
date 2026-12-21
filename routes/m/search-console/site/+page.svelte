@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- links to this module's own pages + a query string */
   import type { load, actions } from './+page.server'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, uiLocale, type PageProps, Badge, Heading } from 'eigen-sdk/official/ui'
   import { siteMessages } from '../../../../site/messages'
 
   /**
@@ -33,7 +33,7 @@
 <div class="mx-auto max-w-4xl space-y-6 p-4" data-testid="seo-site">
   <div>
     <a class="text-xs text-foreground/60 underline-offset-2 hover:underline" href="/m/search-console">← {m.seo_site_back()}</a>
-    <h1 class="text-base font-semibold tracking-tight">{m.seo_site_title()}</h1>
+    <Heading level={1}>{m.seo_site_title()}</Heading>
     <p class="text-xs text-foreground/60">{m.seo_site_intro()}</p>
   </div>
 
@@ -48,10 +48,11 @@
     {#if data.properties.length > 1}
       <nav class="flex flex-wrap gap-2 text-xs" aria-label={m.seo_site_property()}>
         {#each data.properties as x (x.engine + x.siteUrl)}
-          <a
+          <Badge
             href={`?site=${encodeURIComponent(x.siteUrl)}`}
             aria-current={x.siteUrl === p.siteUrl ? 'page' : undefined}
-            class={`rounded border border-border px-2 py-0.5 ${x.siteUrl === p.siteUrl ? 'bg-muted font-medium' : 'text-foreground/70 hover:text-foreground'}`}>{x.siteUrl} ({x.engine})</a>
+            variant={x.siteUrl === p.siteUrl ? 'secondary' : 'outline'}>{x.siteUrl} ({x.engine})</Badge
+          >
         {/each}
       </nav>
     {/if}
@@ -85,7 +86,7 @@
 
     <section class="space-y-3 rounded-lg border border-border p-3" data-testid="seo-site-suggest">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-medium">{m.seo_site_suggestions()}</h2>
+        <Heading level={2}>{m.seo_site_suggestions()}</Heading>
         <form
           method="post"
           action="?/suggest"
@@ -114,7 +115,7 @@
         {/if}
         {#each result.suggestions as s (s.path)}
           <div class="space-y-1 rounded-md border border-border p-2" data-testid="seo-site-suggestion">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-mono text-sm">{s.path}</span>
               <span class="text-xs text-foreground/60">{m.seo_site_under({ page: path(s.parentPage) })} · {int.format(s.impressions)} {m.seo_site_col_impressions()}</span>
             </div>
@@ -166,7 +167,7 @@
 
     {#if data.site}
       <section class="space-y-2" data-testid="seo-site-pages">
-        <h2 class="text-sm font-medium">{m.seo_site_pages()} ({data.site.pages.length})</h2>
+        <Heading level={2}>{m.seo_site_pages()} ({data.site.pages.length})</Heading>
         <div class="overflow-x-auto">
           <table class="w-full min-w-[36rem] text-left text-xs">
             <thead class="text-foreground/60">

@@ -4,7 +4,7 @@
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
   import { onMount } from 'svelte'
-  import { Button, docTitle, enhance, ErrorNotice, Input, oneOf, PageFrame, PageHeader, Popover, rememberedValue, resolve, uiLocale, type PageProps } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, Input, oneOf, PageFrame, PageHeader, Popover, rememberedValue, resolve, uiLocale, type PageProps, Heading, Item, PillTabs } from 'eigen-sdk/official/ui'
   import MetricsTable from '../../../components/metrics-table.svelte'
   import RangePicker from '../../../components/range-picker.svelte'
   import SeoTabs from '../../../components/seo-tabs.svelte'
@@ -115,16 +115,13 @@
   <SeoTabs current="performance" />
 
   <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-    <nav class="flex w-fit gap-0.5 rounded-full bg-muted p-1" aria-label={m.search_console_engine_switch()} data-testid="seo-engine-switch">
-      {#each VIEWS as v (v.id)}
-        <a
-          href={href({ engine: v.id, site: null })}
-          aria-current={data.view === v.id ? 'page' : undefined}
-          class="rounded-full px-3.5 py-1.5 text-sm whitespace-nowrap transition-colors {data.view === v.id
-            ? 'bg-card font-medium text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]'
-            : 'text-muted-foreground hover:text-foreground'}">{v.label()}</a>
-      {/each}
-    </nav>
+    <PillTabs
+      tabs={VIEWS.map((v) => ({ id: v.id, label: v.label(), href: href({ engine: v.id, site: null }) }))}
+      current={data.view}
+      label={m.search_console_engine_switch()}
+      testId="seo-engine-switch"
+      resolved
+    />
 
     {#if currentSite}
       {#if sites.length > 1}
@@ -139,11 +136,13 @@
           <Popover.Content align="start" side="bottom" sideOffset={6} class="w-[min(24rem,calc(100vw-1.5rem))] p-2">
             <nav class="flex flex-col" aria-label={m.search_console_property_label()}>
               {#each sites as s (s)}
-                <a
-                  href={href({ site: s })}
-                  onclick={() => (siteOpen = false)}
-                  aria-current={s === currentSite ? 'true' : undefined}
-                  class="rounded-md px-2.5 py-1.5 text-sm [overflow-wrap:anywhere] hover:bg-muted {s === currentSite ? 'font-medium' : ''}">{s}</a>
+                <Item.Root size="xs" class={s === currentSite ? 'font-medium' : ''}>
+                  {#snippet child({ props })}
+                    <a {...props} href={href({ site: s })} onclick={() => (siteOpen = false)} aria-current={s === currentSite ? 'true' : undefined}
+                      ><span class="min-w-0 [overflow-wrap:anywhere]">{s}</span></a
+                    >
+                  {/snippet}
+                </Item.Root>
               {/each}
             </nav>
           </Popover.Content>
@@ -174,7 +173,7 @@
     {@const p = data.property}
     <section class="mt-6 space-y-4 rounded-2xl border border-border bg-card p-5" data-testid="seo-plan-box">
       <div class="space-y-1">
-        <h2 class="text-base font-medium">{pm.plan_box_title()}</h2>
+        <Heading level={2}>{pm.plan_box_title()}</Heading>
         <p class="text-sm text-muted-foreground">{pm.plan_box_help()}</p>
       </div>
       {#if planFailure}
@@ -205,7 +204,7 @@
         <Button type="submit" disabled={planning} data-testid="seo-plan-start">{pm.plan_box_start()}</Button>
       </form>
       <div class="space-y-2">
-        <h3 class="text-sm font-medium">{pm.plan_box_recent()}</h3>
+        <Heading level={3}>{pm.plan_box_recent()}</Heading>
         {#if data.recentPlans.length === 0}
           <p class="text-xs text-muted-foreground">{pm.plan_box_none()}</p>
         {:else}
@@ -229,7 +228,7 @@
 
   {#if !data.anyProperty}
     <section class="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-16 text-center" data-testid="seo-empty">
-      <h2 class="text-base font-medium">{m.search_console_empty_title()}</h2>
+      <Heading level={2}>{m.search_console_empty_title()}</Heading>
       <p class="max-w-md text-sm text-muted-foreground">{data.admin ? m.search_console_empty_admin() : m.search_console_empty_member()}</p>
       <Button href={settingsHref}>{m.search_console_open_settings()}</Button>
     </section>
