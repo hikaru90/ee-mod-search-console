@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- links to this module's own pages + a query string */
   import type { load, actions } from './+page.server'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, uiLocale, type PageProps, Badge, Heading } from 'eigen-sdk/official/ui'
+  import { Button, docTitle, enhance, ErrorNotice, uiLocale, type PageProps, Heading, PillTabs } from 'eigen-sdk/official/ui'
   import { siteMessages } from '../../../../site/messages'
 
   /**
@@ -46,15 +46,12 @@
   {:else}
     {@const p = data.property}
     {#if data.properties.length > 1}
-      <nav class="flex flex-wrap gap-2 text-xs" aria-label={m.seo_site_property()}>
-        {#each data.properties as x (x.engine + x.siteUrl)}
-          <Badge
-            href={`?site=${encodeURIComponent(x.siteUrl)}`}
-            aria-current={x.siteUrl === p.siteUrl ? 'page' : undefined}
-            variant={x.siteUrl === p.siteUrl ? 'secondary' : 'outline'}>{x.siteUrl} ({x.engine})</Badge
-          >
-        {/each}
-      </nav>
+      <PillTabs
+        label={m.seo_site_property()}
+        tabs={data.properties.map((x) => ({ id: `${x.engine} ${x.siteUrl}`, label: `${x.siteUrl} (${x.engine})`, href: `?site=${encodeURIComponent(x.siteUrl)}` }))}
+        current={`${p.engine} ${p.siteUrl}`}
+        resolved
+      />
     {/if}
 
     <section class="space-y-2 rounded-lg border border-border p-3" data-testid="seo-site-reading">
