@@ -91,7 +91,6 @@
         href={settingsHref}
         variant="outline"
         size="icon"
-        class="size-10"
         aria-label={sc.search_console_settings()}
         title={sc.search_console_settings()}
         data-testid="seo-settings-link">

@@ -99,12 +99,11 @@
     {#snippet info()}<p class="text-sm">{m.search_console_intro()}</p>{/snippet}
     {#snippet actions()}
       <RangePicker choice={data.choice} days={data.days} bounds={data.bounds} hrefFor={(range) => href({ range })} {keep} />
-      <Button href={siteHref} variant="outline" class="h-10" data-testid="seo-site-link">{site.seo_site_open()}</Button>
+      <Button href={siteHref} variant="outline" data-testid="seo-site-link">{site.seo_site_open()}</Button>
       <Button
         href={settingsHref}
         variant="outline"
         size="icon"
-        class="size-10"
         aria-label={m.search_console_settings()}
         title={m.search_console_settings()}
         data-testid="seo-settings-link">
@@ -201,9 +200,9 @@
           autocomplete="off"
           aria-label={pm.plan_box_label()}
           placeholder={pm.plan_box_placeholder()}
-          class="h-10 min-w-0 flex-1"
+          class="min-w-0 flex-1"
           data-testid="seo-plan-keyword" />
-        <Button type="submit" class="h-10" disabled={planning} data-testid="seo-plan-start">{pm.plan_box_start()}</Button>
+        <Button type="submit" disabled={planning} data-testid="seo-plan-start">{pm.plan_box_start()}</Button>
       </form>
       <div class="space-y-2">
         <h3 class="text-sm font-medium">{pm.plan_box_recent()}</h3>

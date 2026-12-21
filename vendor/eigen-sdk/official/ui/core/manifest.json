@@ -1,6 +1,6 @@
 {
   "$comment": "Written by the core's scripts/sdk-vendor.mjs: the core sources the UI kit reaches, copied with $lib rewritten to relative paths. Never edit; re-vendor.",
-  "commit": "2adf0d003dc279e7690d7acb5bbd10a0c8a0b5af",
+  "commit": "1c31dd92fabe00447aea28a8f5277802d7056a51",
   "files": [
     {
       "path": "official/ui/core/contracts/official-module.ts",
@@ -200,7 +200,7 @@
     {
       "path": "official/ui/core/src/lib/components/records/editors/option-picker.svelte",
       "source": "src/lib/components/records/editors/option-picker.svelte",
-      "sha256": "972e742fe1234ab3a597bc9db9cc1839322f57d94d648b79ca1f4839af5aacb5"
+      "sha256": "f0fb3db6959d983dbb6d89fc56eb320bc139ce60696b79715e933431f12bdc6b"
     },
     {
       "path": "official/ui/core/src/lib/components/records/editors/value-display.svelte",
@@ -265,7 +265,7 @@
     {
       "path": "official/ui/core/src/lib/components/records/records-toolbar.svelte",
       "source": "src/lib/components/records/records-toolbar.svelte",
-      "sha256": "e5b0fe6fbe90fd0f9c8024c8ca2c21ebef7a7f27e8851fefeefcb9717216fb8c"
+      "sha256": "d857902ee48e56a55d4421809edeaf8b30d300c9e39a5ebd2f70cb7e73601a2c"
     },
     {
       "path": "official/ui/core/src/lib/components/records/related-records.svelte",
@@ -380,7 +380,7 @@
     {
       "path": "official/ui/core/src/lib/components/ui/button/button-variants.ts",
       "source": "src/lib/components/ui/button/button-variants.ts",
-      "sha256": "43a1ffa491bddbbd3cdd477cdd414794df00e93116a70457d05ee893ba2e53a1"
+      "sha256": "da5e02b52389f94fefad387578607d7d27d9b61ce6bd93d08e1f061a3cf1da9a"
     },
     {
       "path": "official/ui/core/src/lib/components/ui/button/button.svelte",
@@ -420,7 +420,7 @@
     {
       "path": "official/ui/core/src/lib/components/ui/command/command-input.svelte",
       "source": "src/lib/components/ui/command/command-input.svelte",
-      "sha256": "8e6ffdd42297db66db1e3b3f87d12cc83dfe45e0b6c7de1c3a12d8c3bacc9df7"
+      "sha256": "dacdf83d9106138e1b7060ac0d0351b010e54e14f3ff5ac0c4a9180f3d6a306a"
     },
     {
       "path": "official/ui/core/src/lib/components/ui/command/command-item.svelte",
@@ -685,7 +685,7 @@
     {
       "path": "official/ui/core/src/lib/components/ui/input-group/input-group-button.svelte",
       "source": "src/lib/components/ui/input-group/input-group-button.svelte",
-      "sha256": "cc304c6e1867056827069dbe0750281c731aa3d06b4b6d9a2e93a0e5abd18cbc"
+      "sha256": "d8f1903182eb3af180ef57be06e71781c11093bd5af160608f2190a4a3aba083"
     },
     {
       "path": "official/ui/core/src/lib/components/ui/input-group/input-group-input.svelte",
@@ -771,6 +771,16 @@
       "path": "official/ui/core/src/lib/components/ui/popover/popover.svelte",
       "source": "src/lib/components/ui/popover/popover.svelte",
       "sha256": "88a72d59179a2180e41595c30e6fbc12116a752c28e187aa7d0d48f59a9cf6fe"
+    },
+    {
+      "path": "official/ui/core/src/lib/components/ui/search-field/index.ts",
+      "source": "src/lib/components/ui/search-field/index.ts",
+      "sha256": "a6d06f1abf3ebeba064bc8546780f65369014e85cb5c6789bade2f27cfbfed3b"
+    },
+    {
+      "path": "official/ui/core/src/lib/components/ui/search-field/search-field.svelte",
+      "source": "src/lib/components/ui/search-field/search-field.svelte",
+      "sha256": "1fdb3170132bd5750e0df3278b28d1a17f07e64a71ea86c41b2af76674a6858d"
     },
     {
       "path": "official/ui/core/src/lib/components/ui/select/index.ts",
@@ -1105,7 +1115,7 @@
     {
       "path": "official/ui/core/src/lib/presence/company-presence.svelte.ts",
       "source": "src/lib/presence/company-presence.svelte.ts",
-      "sha256": "45ca9b4d0690411fc4ad4bdad01b14de04c575db88b86e642abf7e668eb22f03"
+      "sha256": "ea7bc748c6f847232ec0074dc20a3ce188c40c1dcafa1624529b1681cf2fefd7"
     },
     {
       "path": "official/ui/core/src/lib/presence/focus.svelte.ts",

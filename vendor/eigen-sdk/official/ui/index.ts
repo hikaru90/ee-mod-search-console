@@ -46,6 +46,7 @@ export { EMPTY_REGISTRANT } from './core/src/lib/domains/registrant-defaults'
 export { default as PageFrame } from './core/src/lib/components/page/page-frame.svelte'
 export { default as SectionHeader } from './core/src/lib/components/page/section-header.svelte'
 export { Input } from './core/src/lib/components/ui/input'
+export { SearchField } from './core/src/lib/components/ui/search-field'
 export { Label } from './core/src/lib/components/ui/label'
 // ── appended (contacts on the SDK) ────────────────────────────────────────────────────────────
 export { Textarea } from './core/src/lib/components/ui/textarea'

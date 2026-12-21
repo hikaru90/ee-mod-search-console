@@ -115,7 +115,6 @@
         href={settingsHref}
         variant="outline"
         size="icon"
-        class="size-10"
         aria-label={sc.search_console_settings()}
         title={sc.search_console_settings()}
         data-testid="seo-settings-link">
@@ -182,9 +181,9 @@
             autocomplete="off"
             aria-label={m.dfs_research_label()}
             placeholder={m.dfs_research_placeholder()}
-            class="h-10 min-w-0 flex-1"
+            class="min-w-0 flex-1"
             data-testid="dfs-seeds" />
-          <Button type="submit" class="h-10" disabled={researching} data-testid="dfs-research-start">{m.dfs_research_start()}</Button>
+          <Button type="submit" disabled={researching} data-testid="dfs-research-start">{m.dfs_research_start()}</Button>
         </form>
         <p class="text-xs text-muted-foreground">
           {m.dfs_research_where(where)}
@@ -269,8 +268,8 @@
         class="flex flex-wrap items-center gap-2"
         use:enhance
         oninput={(e) => (addCount = listCount(new FormData(e.currentTarget).get('keywords'), /[,\n]/))}>
-        <Input name="keywords" required autocomplete="off" aria-label={m.dfs_add_label()} placeholder={m.dfs_add_placeholder()} class="h-10 min-w-0 flex-1" data-testid="dfs-add-keywords" />
-        <Button type="submit" variant="outline" class="h-10" data-testid="dfs-add-start">{m.dfs_add_start()}</Button>
+        <Input name="keywords" required autocomplete="off" aria-label={m.dfs_add_label()} placeholder={m.dfs_add_placeholder()} class="min-w-0 flex-1" data-testid="dfs-add-keywords" />
+        <Button type="submit" variant="outline" data-testid="dfs-add-start">{m.dfs_add_start()}</Button>
       </form>
       <p class="text-xs text-muted-foreground">
         {m.dfs_add_note()}
