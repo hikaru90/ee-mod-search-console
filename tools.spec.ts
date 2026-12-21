@@ -1,5 +1,5 @@
 import type { BingClient, BingSite } from './api/bing'
-import type { SearchConsoleClient, SearchConsoleSite } from './api/client'
+import { SearchConsoleApiError, type SearchConsoleClient, type SearchConsoleSite } from './api/client'
 import type { SearchConsoleDeps, SearchConsoleOAuth } from './tools'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { oauthError, type OAuthGrant, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
@@ -73,7 +73,7 @@ const q = (day: string, page: string, query: string, clicks: number, impressions
   position,
 })
 
-async function fixture(opts: { properties?: number; configured?: boolean; sites?: SearchConsoleSite[]; bingSites?: BingSite[] } = {}) {
+async function fixture(opts: { properties?: number; configured?: boolean; sites?: SearchConsoleSite[]; sitesFail?: () => Error; bingSites?: BingSite[] } = {}) {
   const store = new InMemorySearchConsoleStore()
   const ids: string[] = []
   for (let n = 0; n < (opts.properties ?? 1); n++)
@@ -122,6 +122,7 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
       ...noClient,
       listSites: async () => {
         sitesAsked.push(ownerId)
+        if (opts.sitesFail) throw opts.sitesFail()
         return opts.sites ?? []
       },
     }),
@@ -453,6 +454,20 @@ describe('search console tools', () => {
       ],
     })
     expect(f.sitesAsked).toEqual(['u-ada'])
+  })
+
+  it('sites: a grant Google withdrew (host OAuth revoked) is not_configured with “connect again”; other token failures stay as they are', async () => {
+    const tokenFailure = (code: 'revoked' | 'upstream') => () =>
+      new SearchConsoleApiError('auth', 'No Google access token for Search Console: …', null, null, { cause: oauthError(code, 'Google token refresh failed') })
+    const revoked = await fixture({ sitesFail: tokenFailure('revoked') })
+    revoked.google.signIn('u-ada', 'ada@k.de')
+    await expect(revoked.runAs(ADA, 'search_console.sites')).rejects.toMatchObject({
+      code: 'not_configured',
+      message: expect.stringMatching(/ada@k\.de.*Connect again/),
+    })
+    const down = await fixture({ sitesFail: tokenFailure('upstream') })
+    down.google.signIn('u-ada', 'ada@k.de')
+    await expect(down.runAs(ADA, 'search_console.sites')).rejects.toBeInstanceOf(SearchConsoleApiError)
   })
 
   it('add_property: a site the sign-in sees is added, reading through that admin’s grant, and queued for its backfill', async () => {

@@ -1,6 +1,6 @@
 {
   "$comment": "Written by the core's scripts/sdk-vendor.mjs: the core sources the UI kit reaches, copied with $lib rewritten to relative paths. Never edit; re-vendor.",
-  "commit": "167cdb2bc77b8128bd5bc0894ca15b26bf31c530",
+  "commit": "2adf0d003dc279e7690d7acb5bbd10a0c8a0b5af",
   "files": [
     {
       "path": "official/ui/core/contracts/official-module.ts",
@@ -165,7 +165,7 @@
     {
       "path": "official/ui/core/src/lib/components/page/pill-tabs.svelte",
       "source": "src/lib/components/page/pill-tabs.svelte",
-      "sha256": "c074c767bb7dca260cbf16c798626190c7edcbd815a5bd7430746bc7673368db"
+      "sha256": "85ee0edfc025c4ee2c989359e5c299e3579f348d18aac6befe6f8660e0488bac"
     },
     {
       "path": "official/ui/core/src/lib/components/page/public-frame.svelte",
@@ -380,7 +380,7 @@
     {
       "path": "official/ui/core/src/lib/components/ui/button/button-variants.ts",
       "source": "src/lib/components/ui/button/button-variants.ts",
-      "sha256": "556319d30047ea8b7437e8ecc9189be3c8ab8653ec38ff12a80f7140a258866e"
+      "sha256": "43a1ffa491bddbbd3cdd477cdd414794df00e93116a70457d05ee893ba2e53a1"
     },
     {
       "path": "official/ui/core/src/lib/components/ui/button/button.svelte",
@@ -940,7 +940,7 @@
     {
       "path": "official/ui/core/src/lib/coworkers/org-diagram.svelte",
       "source": "src/lib/coworkers/org-diagram.svelte",
-      "sha256": "ca2e0d341eb4a63045d1749062d37f3a72f64c2d4a017d8a3e7d4a93a3e762df"
+      "sha256": "38b828ce5cd0539f21b96273552bda87312c8d9c9c4d6916efcc18c0bac34e15"
     },
     {
       "path": "official/ui/core/src/lib/coworkers/org-tree.ts",

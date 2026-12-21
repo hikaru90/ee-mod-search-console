@@ -1,27 +1,55 @@
-<script lang="ts">
+<script lang="ts" generics="T extends string | null = string">
   /* eslint-disable svelte/no-navigation-without-resolve -- tab hrefs go through appHref(), which calls resolve() */
+  import type { Component, Snippet } from 'svelte'
   import { appHref } from '../../shell/href'
 
   /**
-   * Pill sub-nav: a muted track with one white pill that slides (position +
-   * width) to the current tab. Each label reserves its medium-weight width up
-   * front, so the current tab's heavier font never shifts its neighbours.
-   * Before the first measure (server render, hydration) the current tab
-   * paints its own pill, so nothing flashes empty.
+   * The one segmented control (owner 12-21: every pill switch slides): a muted track with one white pill that
+   * slides (position + width) to the current item. Items are links (`href`, page navigation — sub-navs, Email's
+   * Mailbox | Studio), buttons (`onselect`, in-page state — scopes, filters, view toggles) or form submits (`name`,
+   * each item's `value` — the calendar's week toggle). Each label reserves its medium-weight width up front, so the
+   * current item's heavier font never shifts its neighbours. Before the first measure (server render, hydration)
+   * the current item paints its own pill, so nothing flashes empty. `trailing` renders inside the track after the
+   * items (e.g. a person select); while no item is current the pill hides.
    */
+  type Item = {
+    id: T
+    label: string
+    href?: string
+    icon?: Component<{ class?: string; 'aria-hidden'?: boolean | 'true' }>
+    title?: string
+    /** Runs on a link click before navigation (e.g. remember a choice in a cookie). */
+    onclick?: () => void
+  }
   let {
     tabs,
     current,
     label,
     testId,
-    tabTestId,
+    tabTestId = () => undefined,
+    onselect,
+    name,
+    size = 'md',
+    role = 'nav',
+    resolved = false,
+    trailing,
     class: className = '',
   }: {
-    tabs: readonly { id: string; label: string; href: string }[]
-    current?: string | null
+    tabs: readonly Item[]
+    current?: T | null
     label: string
     testId?: string
-    tabTestId: (id: string) => string
+    tabTestId?: (id: T) => string | undefined
+    /** Button items: called with the picked id. */
+    onselect?: (id: T) => void
+    /** Submit items: the form field name; each item submits its id as the value. */
+    name?: string
+    size?: 'sm' | 'md'
+    /** `nav` for page navigation (links), `group` for in-page switches (buttons). */
+    role?: 'nav' | 'group'
+    /** The hrefs are already resolved (built with resolve() or a bare `?query`), so they are used as given. */
+    resolved?: boolean
+    trailing?: Snippet
     class?: string
   } = $props()
 
@@ -30,10 +58,10 @@
 
   function measure(track: HTMLElement) {
     const place = () => {
-      const active = track.querySelector<HTMLElement>('[aria-current="page"]')
+      const active = track.querySelector<HTMLElement>('[data-pill-on]')
       pill = active ? { x: active.offsetLeft, w: active.offsetWidth } : null
     }
-    // Reads `current` so the attachment re-places the pill when the tab changes.
+    // Reads `current` so the attachment re-places the pill when the item changes.
     void current
     place()
     const observer = new ResizeObserver(place)
@@ -43,14 +71,18 @@
     requestAnimationFrame(() => (animate = true))
     return () => observer.disconnect()
   }
+
+  const itemSize = $derived(size === 'sm' ? 'px-3 py-1 text-xs gap-1.5' : 'px-3.5 py-1.5 text-sm gap-2')
+  const iconSize = $derived(size === 'sm' ? 'size-3.5' : 'size-4')
 </script>
 
-<nav
-  class="relative flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-muted p-1 {className}"
-  aria-label={label}
-  data-testid={testId}
-  {@attach measure}
->
+{#snippet body(tab: Item)}
+  {#if tab.icon}<tab.icon class={iconSize} aria-hidden="true" />{/if}
+  <!-- The ::after twin (medium weight, zero height, invisible) fixes the width for both weights; text stays single. -->
+  <span class="pill-tabs-label" data-label={tab.label}>{tab.label}</span>
+{/snippet}
+
+{#snippet items()}
   {#if pill}
     <span
       aria-hidden="true"
@@ -62,19 +94,56 @@
   {/if}
   {#each tabs as tab (tab.id)}
     {@const on = current === tab.id}
-    <a
-      href={appHref(tab.href)}
-      aria-current={on ? 'page' : undefined}
-      data-testid={tabTestId(tab.id)}
-      class="relative shrink-0 rounded-full px-3.5 py-1.5 text-sm whitespace-nowrap transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring {on
-        ? 'font-medium text-foreground'
-        : 'text-muted-foreground hover:text-foreground'} {on && !pill ? 'pill-tabs-pill' : ''}"
-    >
-      <!-- The ::after twin (medium weight, zero height, invisible) fixes the width for both weights; text stays single. -->
-      <span class="pill-tabs-label" data-label={tab.label}>{tab.label}</span>
-    </a>
+    {@const cls = `relative inline-flex shrink-0 items-center rounded-full whitespace-nowrap transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring ${itemSize} ${
+      on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
+    } ${on && !pill ? 'pill-tabs-pill' : ''}`}
+    {#if tab.href !== undefined}
+      <a
+        href={resolved ? tab.href : appHref(tab.href)}
+        aria-current={on ? 'page' : undefined}
+        data-pill-on={on ? '' : undefined}
+        data-testid={tabTestId(tab.id)}
+        title={tab.title}
+        onclick={tab.onclick}
+        class={cls}>{@render body(tab)}</a
+      >
+    {:else}
+      <button
+        type={name ? 'submit' : 'button'}
+        {name}
+        value={name ? (tab.id ?? '') : undefined}
+        aria-pressed={on}
+        data-pill-on={on ? '' : undefined}
+        data-testid={tabTestId(tab.id)}
+        title={tab.title}
+        onclick={() => onselect?.(tab.id)}
+        class={cls}>{@render body(tab)}</button
+      >
+    {/if}
   {/each}
-</nav>
+  {#if trailing}{@render trailing()}{/if}
+{/snippet}
+
+{#if role === 'nav'}
+  <nav
+    class="relative flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-muted p-1 {className}"
+    aria-label={label}
+    data-testid={testId}
+    {@attach measure}
+  >
+    {@render items()}
+  </nav>
+{:else}
+  <div
+    class="relative flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-muted p-1 {className}"
+    role="group"
+    aria-label={label}
+    data-testid={testId}
+    {@attach measure}
+  >
+    {@render items()}
+  </div>
+{/if}
 
 <style>
   .pill-tabs-pill {

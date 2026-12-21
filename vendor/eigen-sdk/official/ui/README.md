@@ -45,6 +45,7 @@ shim implementations (`core/manifest.json`). The release build still uses the re
 | `page`                                     | `$app/state` (island shim)               |
 | `PageFrame`                                | `$lib/components/page/page-frame.svelte` |
 | `PageHeader`                               | `$lib/components/page/page-header.svelte` |
+| `PillTabs`                                 | `$lib/components/page/pill-tabs.svelte`   |
 | `PageTitle` (the 64px title row alone)     | `$lib/components/page/page-title.svelte` |
 | `Popover` (namespace)                      | `$lib/components/ui/popover`             |
 | `enterSends`                               | `$lib/components/keys/enter-sends`       |

@@ -98,10 +98,22 @@ function personOf(ctx: ToolContext): string {
 
 const OAUTH_CODES: Partial<Record<OAuthErrorCode, AnyToolErrorCode>> = {
   invalid: 'invalid_input',
+  revoked: 'not_configured',
   forbidden: 'permission_denied',
   not_found: 'not_configured',
   not_configured: 'not_configured',
   unavailable: 'module_inactive',
+}
+
+/**
+ * Whether Google withdrew the person's grant (host OAuth `revoked`, coreApi 1.13.0), found on the error
+ * or its causes (the API client wraps the token failure as SearchConsoleApiError with the host's as cause).
+ */
+export function grantRevoked(err: unknown): boolean {
+  for (let e: unknown = err, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
+    if (oauthErrorCode(e) === 'revoked') return true
+  }
+  return false
 }
 
 /** Host OAuth failures as kernel errors (the message names what to do); anything else as it is. */
@@ -541,7 +553,13 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
         const d = await deps()
         const grant = await d.oauth.grant(ownerId, 'google')
         if (!grant) throw refusal('not_configured', 'sc_err_google_not_signed_in')
-        const [sites, props] = await Promise.all([d.clientForOwner(ownerId).listSites(), d.store.properties()])
+        // A grant Google withdrew is a state the person fixes by connecting again, not a fault.
+        const [sites, props] = await Promise.all([
+          d.clientForOwner(ownerId).listSites().catch((err: unknown) => {
+            throw grantRevoked(err) ? refusal('not_configured', 'sc_err_google_revoked', { account: grant.accountEmail ?? 'Google' }) : err
+          }),
+          d.store.properties(),
+        ])
         const added = new Set(props.filter((p) => p.engine === 'google').map((p) => p.siteUrl))
         return {
           account: grant.accountEmail,

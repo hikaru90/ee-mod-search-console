@@ -199,7 +199,14 @@
             <Button type="submit" variant="outline" data-testid="search-console-disconnect">{m.search_console_disconnect()}</Button>
           </form>
         </div>
-        {#if data.sitesError}
+        {#if data.sitesReconnect}
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-4" data-testid="search-console-reconnect">
+            <p class="min-w-0 flex-1 text-sm text-muted-foreground">{data.sitesReconnect}</p>
+            <form method="post" action="?/connect">
+              <Button type="submit" data-testid="search-console-connect-again">{m.search_console_connect_again()}</Button>
+            </form>
+          </div>
+        {:else if data.sitesError}
           <ErrorNotice class="text-xs" error={data.sitesError.error} agent={data.sitesError.agent} attempted={m.search_console_attempted_sites()} />
         {:else if data.sites}
           {@render addable(googleToAdd, 'google', m.search_console_no_sites(), 'search-console-sites')}

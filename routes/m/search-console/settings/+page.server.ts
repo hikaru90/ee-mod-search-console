@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit'
-import type { PageErrorReport } from 'eigen-sdk/official'
+import { toolErrorCode, type PageErrorReport } from 'eigen-sdk/official'
 import type { Actions, PageServerLoad } from 'eigen-sdk/official/ui/types'
 import { act, field, listingFailed, member, run, type Status } from '../../../../page-server'
 import { SEARCH_CONSOLE_PAGE } from '../../../../types'
@@ -21,15 +21,20 @@ import { GEO_ENGINES } from '../../../../dataforseo/types'
 type Sites = { account: string | null; sites: Array<{ siteUrl: string; permissionLevel: string; added: boolean }> }
 type BingSites = { sites: Array<{ siteUrl: string; verified: boolean; added: boolean }> }
 
-type Listed<T> = { value: T | null; error: PageErrorReport | null }
+type Listed<T> = { value: T | null; error: PageErrorReport | null; reconnect: string | null }
 
-/** A listing that asks Google or Bing: a refusal (sign-in revoked, key wrong) is shown on the page with what to do. */
-async function listed<T>(wanted: boolean, attempted: string, tool: string, ask: () => Promise<T>): Promise<Listed<T>> {
-  if (!wanted) return { value: null, error: null }
+/**
+ * A listing that asks Google or Bing: a refusal (key wrong, no access) is shown on the page with what
+ * to do. A Google sign-in that needs connecting again (not_configured: Google withdrew the access) is
+ * no fault to report: its words go to `reconnect`, beside the Connect again button.
+ */
+async function listed<T>(wanted: boolean, attempted: string, tool: string, ask: () => Promise<T>, canReconnect = false): Promise<Listed<T>> {
+  if (!wanted) return { value: null, error: null, reconnect: null }
   try {
-    return { value: await ask(), error: null }
+    return { value: await ask(), error: null, reconnect: null }
   } catch (err) {
-    return { value: null, error: listingFailed(attempted, tool, err) }
+    if (canReconnect && toolErrorCode(err) === 'not_configured') return { value: null, error: null, reconnect: (err as Error).message }
+    return { value: null, error: listingFailed(attempted, tool, err), reconnect: null }
   }
 }
 
@@ -38,7 +43,7 @@ export const load = (async ({ locals, request }) => {
   const [status, dfs] = await Promise.all([run<Status>(ctx, 'search_console.status', {}), run<DfsStatus>(ctx, 'search_console.dataforseo_status', {})])
   const [google, bing] = await Promise.all([
     listed(admin && status.you?.connected === true, 'Listing the Search Console properties of your Google account', 'search_console.sites', () =>
-      run<Sites>(ctx, 'search_console.sites', {}),
+      run<Sites>(ctx, 'search_console.sites', {}), true,
     ),
     listed(admin && status.bing.connected, 'Listing the sites of your Bing Webmaster Tools account', 'search_console.bing_sites', () =>
       run<BingSites>(ctx, 'search_console.bing_sites', {}),
@@ -64,6 +69,7 @@ export const load = (async ({ locals, request }) => {
     pricesError: prices.error,
     sites: google.value,
     sitesError: google.error,
+    sitesReconnect: google.reconnect,
     bingSites: bing.value,
     bingSitesError: bing.error,
     sources: admin ? sources : [],
