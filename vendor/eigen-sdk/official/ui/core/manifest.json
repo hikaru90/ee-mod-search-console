@@ -1,6 +1,6 @@
 {
   "$comment": "Written by the core's scripts/sdk-vendor.mjs: the core sources the UI kit reaches, copied with $lib rewritten to relative paths. Never edit; re-vendor.",
-  "commit": "81e8508cf6fd156b3d7fb69b2eda2f3bd3b31f4c",
+  "commit": "167cdb2bc77b8128bd5bc0894ca15b26bf31c530",
   "files": [
     {
       "path": "official/ui/core/contracts/official-module.ts",
