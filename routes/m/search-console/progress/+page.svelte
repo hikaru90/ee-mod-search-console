@@ -84,8 +84,7 @@
 <svelte:head><title>{docTitle(m.prog_title())}</title></svelte:head>
 
 <PageFrame testid="seo-progress">
-  <PageHeader title={sc.search_console_title()} part="search-console" infoLabel={m.prog_title()}>
-    {#snippet info()}<p class="text-sm">{m.prog_intro()}</p>{/snippet}
+  <PageHeader title={sc.search_console_title()} part="search-console">
     {#snippet actions()}
       <Button
         href={settingsHref}

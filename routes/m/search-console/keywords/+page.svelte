@@ -108,8 +108,7 @@
 <svelte:head><title>{docTitle(m.dfs_title())}</title></svelte:head>
 
 <PageFrame testid="seo-keywords">
-  <PageHeader title={sc.search_console_title()} part="search-console" infoLabel={m.dfs_title()}>
-    {#snippet info()}<p class="text-sm">{m.dfs_intro()}</p>{/snippet}
+  <PageHeader title={sc.search_console_title()} part="search-console">
     {#snippet actions()}
       <Button
         href={settingsHref}

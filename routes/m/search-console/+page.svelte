@@ -95,8 +95,7 @@
 <svelte:head><title>{docTitle(m.search_console_title())}</title></svelte:head>
 
 <PageFrame testid="search-console">
-  <PageHeader title={m.search_console_title()} part="search-console" infoLabel={m.search_console_title()}>
-    {#snippet info()}<p class="text-sm">{m.search_console_intro()}</p>{/snippet}
+  <PageHeader title={m.search_console_title()} part="search-console">
     {#snippet actions()}
       <RangePicker choice={data.choice} days={data.days} bounds={data.bounds} hrefFor={(range) => href({ range })} {keep} />
       <Button href={siteHref} variant="outline" data-testid="seo-site-link">{site.seo_site_open()}</Button>
