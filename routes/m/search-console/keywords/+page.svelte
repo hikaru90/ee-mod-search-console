@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- the status filter and one research are this page + a query string */
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, resolve, Textarea, uiLocale, type PageProps, Heading, PillTabs } from 'eigen-sdk/official/ui'
+  import { Badge, Button, docTitle, enhance, ErrorNotice, Input, PageFrame, PageHeader, resolve, Textarea, uiLocale, type PageProps, Heading, PillTabs } from 'eigen-sdk/official/ui'
   import BuyCredit from '../../../../components/buy-credit.svelte'
   import KeywordTable from '../../../../components/keyword-table.svelte'
   import SeoTabs from '../../../../components/seo-tabs.svelte'
@@ -200,11 +200,11 @@
           <ul class="flex flex-wrap gap-1.5" data-testid="dfs-researches">
             {#each data.researches as r (r.id)}
               <li>
-                <a
+                <Badge
+                  variant={data.researchId === r.id ? 'secondary' : 'outline'}
                   href={`?${new URLSearchParams({ status: 'idea', research: String(r.id) }).toString()}`}
                   aria-current={data.researchId === r.id ? 'true' : undefined}
-                  title={m.dfs_research_item({ n: r.found, when: when(r.at) })}
-                  class="inline-block rounded-full border border-border px-2.5 py-1 text-xs hover:bg-muted {data.researchId === r.id ? 'bg-muted font-medium' : ''}">{r.seeds.join(', ')}</a>
+                  title={m.dfs_research_item({ n: r.found, when: when(r.at) })}>{r.seeds.join(', ')}</Badge>
               </li>
             {/each}
           </ul>

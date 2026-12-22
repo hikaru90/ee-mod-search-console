@@ -1,6 +1,6 @@
 <script lang="ts">
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, enhance, nextSort, SortableHead, sortRows, uiLocale, type SortState } from 'eigen-sdk/official/ui'
+  import { Button, Checkbox, enhance, nextSort, SortableHead, sortRows, uiLocale, type SortState } from 'eigen-sdk/official/ui'
   import { dfsMessages } from '../dataforseo/messages'
   import { searchConsoleMessages } from '../messages'
   import type { KeywordItem } from '../dataforseo/tools'
@@ -126,7 +126,7 @@
       <tr class="border-b border-border">
         {#if admin}
           <th class="w-8 py-2.5 pl-4">
-            <input type="checkbox" class="size-3.5 align-middle" checked={allPicked} onchange={toggleAll} aria-label={m.dfs_select_all()} data-testid="dfs-select-all" />
+            <Checkbox bind:checked={() => allPicked, toggleAll} aria-label={m.dfs_select_all()} data-testid="dfs-select-all" />
           </th>
         {/if}
         <SortableHead class="py-2.5 pr-3 {admin ? 'pl-2' : 'pl-4'} font-medium" label={m.dfs_col_keyword()} sortKey="keyword" {sort} {onsort} />
@@ -147,12 +147,7 @@
         <tr class="border-b border-border/60 last:border-0 hover:bg-muted/40 {picked.includes(row.id) ? 'bg-muted/30' : ''}">
           {#if admin}
             <td class="py-2 pl-4">
-              <input
-                type="checkbox"
-                class="size-3.5 align-middle"
-                checked={picked.includes(row.id)}
-                onchange={() => toggle(row.id)}
-                aria-label={m.dfs_select_row({ keyword: row.keyword })} />
+              <Checkbox bind:checked={() => picked.includes(row.id), () => toggle(row.id)} aria-label={m.dfs_select_row({ keyword: row.keyword })} />
             </td>
           {/if}
           <td class="py-2 pr-3 {admin ? 'pl-2' : 'pl-4'} [overflow-wrap:anywhere]">{row.keyword}</td>

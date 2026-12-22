@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- a followed site links to the SEO page + its query string */
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, enhance, ErrorNotice, page, PageFrame, PageHeader, resolve, uiLocale, type PageProps, Heading } from 'eigen-sdk/official/ui'
+  import { Button, Checkbox, docTitle, enhance, ErrorNotice, Input, Label, NativeSelect, page, PageFrame, PageHeader, resolve, uiLocale, type PageProps, Heading } from 'eigen-sdk/official/ui'
   import { searchConsoleMessages } from '../../../../messages'
   import { planMessages } from '../../../../plans/messages'
   import BuyCredit from '../../../../components/buy-credit.svelte'
@@ -81,6 +81,10 @@
       rankDepth: Number(f.get('rankDepth') ?? data.dfs.settings.rankDepth),
       geoEngines: f.getAll('geoEngines').filter((v): v is GeoEngine => (GEO_ENGINES as readonly unknown[]).includes(v)),
     }
+  }
+  /** A kit Checkbox fires no native `change` (readDraft never hears it), so a tick sets the draft itself. */
+  function pickEngine(engine: GeoEngine, on: boolean): void {
+    draft = { ...plan, geoEngines: GEO_ENGINES.filter((e) => (e === engine ? on : plan.geoEngines.includes(e))) }
   }
   const ranksMonth = $derived(rate && plan.trackRanks ? amount(ranksMonthUsd(data.dfs.targets, plan.rankDepth), rate) : null)
   const geoMonth = $derived(rate && plan.geoEngines.length > 0 ? amount(geoMonthUsd(data.dfs.activeQuestions, plan.geoEngines), rate) : null)
@@ -243,14 +247,15 @@
       {:else}
         <p class="text-sm text-muted-foreground">{m.search_console_bing_key_help()}</p>
         <form method="post" action="?/bingConnect" use:enhance class="flex flex-wrap items-center gap-2">
-          <input
+          <Input
             type="password"
             name="apiKey"
             required
             autocomplete="off"
             aria-label={m.search_console_bing_key_label()}
             placeholder={m.search_console_bing_key_placeholder()}
-            class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+            dictation={false}
+            class="min-w-0 flex-1"
             data-testid="seo-bing-key" />
           <Button type="submit" data-testid="seo-bing-connect">{m.search_console_bing_connect()}</Button>
         </form>
@@ -298,49 +303,47 @@
         <form method="post" action="?/dfsSettings" use:enhance onchange={readDraft} class="space-y-4 border-t border-border pt-4" data-testid="seo-dfs-settings">
           <div class="grid gap-4 sm:grid-cols-2">
             {#if d.mode === 'managed'}
-              <label class="space-y-1 text-sm">
-                <span class="font-medium">{dm.dfs_limit_label_eur()}</span>
-                <input
+              <div class="flex min-w-0 flex-col gap-1.5">
+                <Label for="seo-dfs-limit-eur">{dm.dfs_limit_label_eur()}</Label>
+                <Input
                   type="number"
-                  name="monthlyLimitEur"
+                  id="seo-dfs-limit-eur" name="monthlyLimitEur"
                   min="1"
                   step="1"
                   value={d.settings.monthlyLimitEur ?? ''}
                   placeholder={String(DEFAULT_MANAGED_LIMIT_EUR)}
-                  class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
                   data-testid="seo-dfs-limit" />
-                <span class="block text-xs text-muted-foreground">{dm.dfs_limit_help_eur()} {dm.dfs_spent_charged({ spent: eur(d.monthToDateEur) })}</span>
-              </label>
+                <span class="text-xs text-muted-foreground">{dm.dfs_limit_help_eur()} {dm.dfs_spent_charged({ spent: eur(d.monthToDateEur) })}</span>
+              </div>
             {:else}
-              <label class="space-y-1 text-sm">
-                <span class="font-medium">{dm.dfs_limit_label()}</span>
-                <input
+              <div class="flex min-w-0 flex-col gap-1.5">
+                <Label for="seo-dfs-limit-usd">{dm.dfs_limit_label()}</Label>
+                <Input
                   type="number"
-                  name="monthlyLimitUsd"
+                  id="seo-dfs-limit-usd" name="monthlyLimitUsd"
                   min="1"
                   step="1"
                   value={d.settings.monthlyLimitUsd ?? ''}
                   placeholder="20"
-                  class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
                   data-testid="seo-dfs-limit" />
-                <span class="block text-xs text-muted-foreground">{dm.dfs_limit_help()} {dm.dfs_spent({ spent: d.monthToDateUsd.toFixed(2) })}</span>
-              </label>
+                <span class="text-xs text-muted-foreground">{dm.dfs_limit_help()} {dm.dfs_spent({ spent: d.monthToDateUsd.toFixed(2) })}</span>
+              </div>
             {/if}
-            <label class="space-y-1 text-sm">
-              <span class="font-medium">{dm.dfs_domain_label()}</span>
-              <input
+            <div class="flex min-w-0 flex-col gap-1.5">
+              <Label for="seo-dfs-domain">{dm.dfs_domain_label()}</Label>
+              <Input
                 type="text"
-                name="targetDomain"
+                id="seo-dfs-domain" name="targetDomain"
+                dictation={false}
                 value={d.settings.targetDomain ?? ''}
                 placeholder={domainHint}
                 autocomplete="off"
-                class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
                 data-testid="seo-dfs-domain" />
-              <span class="block text-xs text-muted-foreground">{dm.dfs_domain_help()}</span>
-            </label>
-            <label class="space-y-1 text-sm">
-              <span class="font-medium">{dm.dfs_location_label()}</span>
-              <select name="locationCode" class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm" data-testid="seo-dfs-location">
+              <span class="text-xs text-muted-foreground">{dm.dfs_domain_help()}</span>
+            </div>
+            <div class="flex min-w-0 flex-col gap-1.5">
+              <Label for="seo-dfs-location">{dm.dfs_location_label()}</Label>
+              <NativeSelect id="seo-dfs-location" name="locationCode" containerClass="w-full" data-testid="seo-dfs-location">
                 <option value="" selected={d.settings.locationCode === null}>{dm.dfs_choose()}</option>
                 {#each DFS_LOCATIONS as l (l.code)}
                   <option value={l.code} selected={d.settings.locationCode === l.code}>{regionName(l.region)}</option>
@@ -348,11 +351,11 @@
                 {#if d.settings.locationCode !== null && !DFS_LOCATIONS.some((l) => l.code === d.settings.locationCode)}
                   <option value={d.settings.locationCode} selected>{d.settings.locationCode}</option>
                 {/if}
-              </select>
-            </label>
-            <label class="space-y-1 text-sm">
-              <span class="font-medium">{dm.dfs_language_label()}</span>
-              <select name="languageCode" class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm" data-testid="seo-dfs-language">
+              </NativeSelect>
+            </div>
+            <div class="flex min-w-0 flex-col gap-1.5">
+              <Label for="seo-dfs-language">{dm.dfs_language_label()}</Label>
+              <NativeSelect id="seo-dfs-language" name="languageCode" containerClass="w-full" data-testid="seo-dfs-language">
                 <option value="" selected={d.settings.languageCode === null}>{dm.dfs_choose()}</option>
                 {#each DFS_LANGUAGES as code (code)}
                   <option value={code} selected={d.settings.languageCode === code}>{languageName(code)}</option>
@@ -360,20 +363,20 @@
                 {#if d.settings.languageCode !== null && !DFS_LANGUAGES.includes(d.settings.languageCode)}
                   <option value={d.settings.languageCode} selected>{d.settings.languageCode}</option>
                 {/if}
-              </select>
-            </label>
+              </NativeSelect>
+            </div>
           </div>
           <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-            <label class="flex items-center gap-2">
-              <input type="checkbox" name="trackRanks" checked={d.settings.trackRanks} class="size-3.5" data-testid="seo-dfs-track-ranks" />
-              {dm.dfs_track_ranks_label()}
-            </label>
-            <label class="flex items-center gap-2">
-              <span class="text-muted-foreground">{dm.dfs_depth_label()}</span>
-              <select name="rankDepth" class="h-8 rounded-md border border-border bg-background px-2 text-sm">
+            <div class="flex items-center gap-2">
+              <Checkbox id="seo-dfs-track-ranks" name="trackRanks" checked={d.settings.trackRanks} onCheckedChange={(on) => (draft = { ...plan, trackRanks: on })} data-testid="seo-dfs-track-ranks" />
+              <Label for="seo-dfs-track-ranks">{dm.dfs_track_ranks_label()}</Label>
+            </div>
+            <div class="flex items-center gap-2">
+              <Label for="seo-dfs-depth" class="text-muted-foreground">{dm.dfs_depth_label()}</Label>
+              <NativeSelect id="seo-dfs-depth" name="rankDepth">
                 {#each RANK_DEPTHS as n (n)}<option value={n} selected={d.settings.rankDepth === n}>{n}</option>{/each}
-              </select>
-            </label>
+              </NativeSelect>
+            </div>
             {#if ranksMonth}
               <span class="text-xs text-muted-foreground tabular-nums" data-testid="seo-dfs-ranks-estimate">{dm.dfs_estimate_ranks({ amount: ranksMonth, n: d.targets })}</span>
             {/if}
@@ -382,25 +385,27 @@
             <legend class="font-medium">{dm.dfs_geo_engines_label()}</legend>
             <div class="flex flex-wrap gap-x-6 gap-y-2">
               {#each GEO_ENGINES as e (e)}
-                <label class="flex items-center gap-2">
-                  <input type="checkbox" name="geoEngines" value={e} checked={d.settings.geoEngines.includes(e)} class="size-3.5" />
-                  {GEO_LABEL[e]?.() ?? e}
-                </label>
+                <div class="flex items-center gap-2">
+                  <Checkbox id={`seo-dfs-geo-${e}`} name="geoEngines" value={e} checked={d.settings.geoEngines.includes(e)} onCheckedChange={(on) => pickEngine(e, on)} />
+                  <Label for={`seo-dfs-geo-${e}`}>{GEO_LABEL[e]?.() ?? e}</Label>
+                </div>
               {/each}
             </div>
             {#if geoMonth}
               <p class="text-xs text-muted-foreground tabular-nums" data-testid="seo-dfs-geo-estimate">{dm.dfs_estimate_geo({ amount: geoMonth, n: d.activeQuestions })}</p>
             {/if}
-            <label class="flex flex-wrap items-center gap-2">
-              <span class="text-muted-foreground">{dm.dfs_llm_model_label()}</span>
-              <input
+            <div class="flex flex-wrap items-center gap-2">
+              <Label for="seo-dfs-llm-model" class="text-muted-foreground">{dm.dfs_llm_model_label()}</Label>
+              <Input
                 type="text"
+                id="seo-dfs-llm-model"
                 name="llmResponsesModel"
+                dictation={false}
                 value={d.settings.llmResponsesModel ?? ''}
                 placeholder="gpt-4.1-mini"
                 autocomplete="off"
-                class="h-8 w-44 rounded-md border border-border bg-background px-2 text-sm" />
-            </label>
+                class="w-44" />
+            </div>
           </fieldset>
           <div class="flex items-center gap-3">
             <Button type="submit" data-testid="seo-dfs-save">{dm.dfs_save()}</Button>
@@ -416,18 +421,18 @@
             <form method="post" action="?/dfsUseManaged" use:enhance class="space-y-3">
               <p class="text-sm" data-testid="seo-dfs-managed-price">{dm.dfs_choice_managed_price({ percent: percentOf(offer.markup) })}</p>
               <div class="flex flex-wrap items-end gap-2">
-                <label class="space-y-1 text-sm">
-                  <span class="font-medium">{dm.dfs_limit_label_eur()}</span>
-                  <input
+                <div class="flex min-w-0 flex-col gap-1.5">
+                  <Label for="seo-dfs-limit-eur">{dm.dfs_limit_label_eur()}</Label>
+                  <Input
                     type="number"
-                    name="monthlyLimitEur"
+                    id="seo-dfs-limit-eur" name="monthlyLimitEur"
                     min="1"
                     step="1"
                     required
                     value={data.dfs.settings.monthlyLimitEur ?? DEFAULT_MANAGED_LIMIT_EUR}
-                    class="h-9 w-32 rounded-md border border-border bg-background px-2 text-sm"
+                    class="w-32"
                     data-testid="seo-dfs-managed-limit" />
-                </label>
+                </div>
                 <Button type="submit" data-testid="seo-dfs-use-managed">{dm.dfs_use_managed()}</Button>
               </div>
             </form>
@@ -441,23 +446,25 @@
           <Heading level={3}>{dm.dfs_choice_own_title()}</Heading>
           <p class="text-xs text-muted-foreground">{dm.dfs_choice_own_help()} {dm.dfs_login_help()}</p>
           <form method="post" action="?/dfsConnect" use:enhance class="flex flex-wrap items-center gap-2">
-            <input
+            <Input
               type="text"
               name="login"
               required
               autocomplete="off"
               aria-label={dm.dfs_login_label()}
               placeholder={dm.dfs_login_label()}
-              class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+              dictation={false}
+              class="min-w-0 flex-1"
               data-testid="seo-dfs-login" />
-            <input
+            <Input
               type="password"
               name="password"
               required
               autocomplete="off"
               aria-label={dm.dfs_password_label()}
               placeholder={dm.dfs_password_label()}
-              class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+              dictation={false}
+              class="min-w-0 flex-1"
               data-testid="seo-dfs-password" />
             <Button type="submit" data-testid="seo-dfs-connect">{dm.dfs_connect()}</Button>
           </form>

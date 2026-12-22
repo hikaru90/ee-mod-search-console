@@ -2,7 +2,7 @@
   /* eslint-disable svelte/no-navigation-without-resolve -- the property switch is this page + a query string */
   import Settings from '@lucide/svelte/icons/settings'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, docTitle, nextSort, PageFrame, PageHeader, resolve, SortableHead, sortRows, uiLocale, type PageProps, type SortState, Heading } from 'eigen-sdk/official/ui'
+  import { Badge, Button, docTitle, nextSort, PageFrame, PageHeader, resolve, SortableHead, sortRows, uiLocale, type PageProps, type SortState, Heading } from 'eigen-sdk/official/ui'
   import SeoTabs from '../../../../components/seo-tabs.svelte'
   import { dfsMessages } from '../../../../dataforseo/messages'
   import type { ProgressItem } from '../../../../dataforseo/tools'
@@ -121,10 +121,10 @@
         {#if data.googleSites.length > 1}
           <nav class="flex flex-wrap gap-1.5" aria-label={sc.search_console_title()}>
             {#each data.googleSites as site (site)}
-              <a
+              <Badge
+                variant={data.site === site ? 'secondary' : 'outline'}
                 href={`?${new URLSearchParams({ site }).toString()}`}
-                aria-current={data.site === site ? 'true' : undefined}
-                class="rounded-full border border-border px-2.5 py-0.5 text-xs hover:bg-muted {data.site === site ? 'bg-muted font-medium' : 'text-muted-foreground'}">{site}</a>
+                aria-current={data.site === site ? 'true' : undefined}>{site}</Badge>
             {/each}
           </nav>
         {/if}

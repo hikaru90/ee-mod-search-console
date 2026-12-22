@@ -4,7 +4,7 @@
   import Check from '@lucide/svelte/icons/check'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import { messageFns } from 'eigen-sdk/official'
-  import { Button, Item, Popover, uiLocale } from 'eigen-sdk/official/ui'
+  import { Button, Input, Item, Label, Popover, uiLocale } from 'eigen-sdk/official/ui'
   import { searchConsoleMessages } from '../messages'
   import { RANGE_PRESETS, sameRange, type RangeChoice, type RangePreset } from '../range'
   import type { DayRange } from '../types'
@@ -84,28 +84,14 @@
         <input type="hidden" {name} {value} />
       {/each}
       <div class="grid grid-cols-2 gap-2">
-        <label class="space-y-1 text-xs text-muted-foreground">
-          <span class="px-1.5">{m.search_console_range_from()}</span>
-          <input
-            type="date"
-            name="from"
-            required
-            min={bounds.min}
-            max={bounds.max}
-            value={days.from}
-            class="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground tabular-nums" />
-        </label>
-        <label class="space-y-1 text-xs text-muted-foreground">
-          <span class="px-1.5">{m.search_console_range_to()}</span>
-          <input
-            type="date"
-            name="to"
-            required
-            min={bounds.min}
-            max={bounds.max}
-            value={days.to}
-            class="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground tabular-nums" />
-        </label>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <Label for="seo-range-from" class="px-1.5 text-muted-foreground">{m.search_console_range_from()}</Label>
+          <Input id="seo-range-from" type="date" name="from" required min={bounds.min} max={bounds.max} value={days.from} class="px-2 tabular-nums" />
+        </div>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <Label for="seo-range-to" class="px-1.5 text-muted-foreground">{m.search_console_range_to()}</Label>
+          <Input id="seo-range-to" type="date" name="to" required min={bounds.min} max={bounds.max} value={days.to} class="px-2 tabular-nums" />
+        </div>
       </div>
       <Button type="submit" class="w-full">{m.search_console_range_apply()}</Button>
     </form>
