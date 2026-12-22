@@ -13,7 +13,7 @@ import type { WriteInput, Written } from './write'
  *  1. structure: the keyword's numbers per page and per week, every page's other searches, the
  *     site's own CTR per position, our pages' title, headings, text and content links (the site
  *     inventory's last reading, site-read.ts);
- *  2. Jev: what the search wants (and which of the site's busiest searches are brand searches, kept
+ *  2. Clef: what the search wants (and which of the site's busiest searches are brand searches, kept
  *     out of the site's CTR curve); per candidate page whether it answers the keyword; for two
  *     competing pages whether one is redundant;
  *  3. structure: the move and its levers (levers.ts, ctr.ts);
@@ -31,13 +31,13 @@ export type KeywordPlanDeps = {
   write: (input: WriteInput) => Promise<Written>
 }
 
-/** At most this many pages are judged per plan (each one Jev question). */
+/** At most this many pages are judged per plan (each one Clef question). */
 export const MAX_CANDIDATES = 16
 /** The other searches read per page. */
 export const NEIGHBOUR_QUERIES = 10
 /** The site's busiest searches (by clicks) checked for brand searches before they shape the site's CTR curve. */
 export const BRAND_CHECK_QUERIES = 20
-/** Pages named to Jev for a search's intent. */
+/** Pages named to Clef for a search's intent. */
 const INTENT_PAGES = 3
 
 export type PlanPage = {
@@ -201,7 +201,7 @@ export async function keywordPlan(
   const byUrl = new Map(judged.map((j) => [j.page.url, j]))
   const pages = judged.map((j) => j.page)
 
-  // Real competition only (levers.ts competingWith); Jev says whether each rival is redundant.
+  // Real competition only (levers.ts competingWith); Clef says whether each rival is redundant.
   const competing = competingWith(pages, intent)
   const redundancy = new Map<string, PagesRedundancy>()
   if (competing) {

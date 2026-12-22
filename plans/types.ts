@@ -7,7 +7,7 @@ import type { DayRange } from '../types'
  * "Plan for a keyword" (the owner's goal, 2026-12-14): a person types a keyword on the SEO page and
  * the module does the rest by itself, as a stored job the background tick runs:
  *  1. reads the site when its last reading is missing or older than a week (status reading_site);
- *  2. the keyword plan (keyword-plan/plan.ts: Jev decides, code shapes, the LLM writes the wording);
+ *  2. the keyword plan (keyword-plan/plan.ts: Clef decides, code shapes, the LLM writes the wording);
  *  3. the finished change to the site's source (keyword-plan/site-edit.ts: the Website module's
  *     source tools find and read the files, the LLM writes exact edits, code checks and applies them);
  * then status ready. Apply (search_console.plan_apply, the person's click) commits the change to the
@@ -34,7 +34,7 @@ export const PLANNING_STALE_MS = 30 * 60 * 1000
 export const APPLYING_STALE_MS = 15 * 60 * 1000
 /** A deploy marked running for longer than this was interrupted. */
 export const DEPLOY_STALE_MS = 60 * 60 * 1000
-/** Plans the tick works out per pass (each costs Jev decisions and two model calls). */
+/** Plans the tick works out per pass (each costs Clef decisions and two model calls). */
 export const PLANS_PER_TICK = 2
 /** Deploys the tick runs per pass (each takes minutes: the site is built). */
 export const DEPLOYS_PER_TICK = 2
@@ -119,7 +119,7 @@ export type KeywordPlanRecord = {
   /** As typed (trimmed); the plan normalizes it (plan.keyword). */
   keyword: string
   status: PlanStatus
-  /** The member who asked: the Jev and model calls are theirs, the tick acts as them. */
+  /** The member who asked: the Clef and model calls are theirs, the tick acts as them. */
   requestedBy: string
   createdAt: Date
   updatedAt: Date

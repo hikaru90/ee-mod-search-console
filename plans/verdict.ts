@@ -8,7 +8,7 @@ import { DEFAULT_RECHECK_DAYS } from './types'
  * The plan's verdict and outlook (the owner, 2026-12-14: "when I input a keyword, what is the
  * outcome?"): the plan's structured fields → one plain sentence on where the site stands and what the
  * change does, and an honest outlook by how far back the page is. No model: the facts are the plan's
- * (Jev decided, code shaped), the sentences are message templates (plans/messages.ts, de + en).
+ * (Clef decided, code shaped), the sentences are message templates (plans/messages.ts, de + en).
  *
  * Honesty (research 2026-12-14): from page 3 and beyond, changes on the page alone rarely bring it
  * into the top 10 — that takes links and mentions from other websites; the outlook says so instead of

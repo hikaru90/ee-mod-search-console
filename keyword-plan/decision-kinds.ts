@@ -3,7 +3,7 @@ import type { DecisionKindSpec } from 'eigen-sdk/official'
 /**
  * The SEO module's decision kind (AGENTS.md "decision shape picks the engine"): for a keyword
  * someone wants to rank for, does one of our pages answer what the searcher is looking for? A
- * closed set, so Jev — never a substring or keyword match. The keyword plan (plan.ts) asks it per
+ * closed set, so Clef — never a substring or keyword match. The keyword plan (plan.ts) asks it per
  * candidate page; levers.ts turns the answers into the move by a fixed table.
  *
  * Enforced from the start: there is no current judge, and nothing is acted on — the answer only
@@ -27,7 +27,7 @@ export type PageFitInput = {
   queries: string[]
 }
 
-/** How much of a page's text Jev reads (the opening carries what the page is about). */
+/** How much of a page's text Clef reads (the opening carries what the page is about). */
 export const PAGE_FIT_TEXT_CHARS = 2_000
 
 export const PAGE_FIT_DEF: DecisionKindSpec<PageFitInput, PageFit> = {

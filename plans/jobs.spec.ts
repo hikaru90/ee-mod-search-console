@@ -116,7 +116,7 @@ describe('keyword plan jobs: reading the site and working the plan out', () => {
     expect(r.verdict).toMatchObject({ shown: { url: HUB, position: 88 }, target: GW, outlookBand: 'deep' })
     expect(r.change!.files.map((f) => f.path)).toEqual([ALTERNATIVES_JS])
     expect(r.change!.files[0]!.before).toBe(ALTERNATIVES)
-    // Everything as u-ada: Jev and the writer, the Website tools, the site edit's model call.
+    // Everything as u-ada: Clef and the writer, the Website tools, the site edit's model call.
     expect(w.enginesFor).toEqual(['u-ada'])
     expect(new Set(w.website.calls.map((c) => c.by))).toEqual(new Set(['u-ada']))
     expect(w.model.asked.map((a) => a.by)).toEqual(['u-ada'])

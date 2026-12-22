@@ -71,9 +71,9 @@ export type SearchConsoleDeps = SyncDeps & {
   bingClientWithKey: (apiKey: string) => BingClient
   /** Seals the Bing API key for the module's table (host ctx.secrets); the plain key is never stored. */
   sealBingKey: (apiKey: string) => Promise<string>
-  /** One Jev decision of this module's kinds (decision-kinds.ts), billed to `requestedBy` (host ctx.decisions). */
+  /** One Clef decision of this module's kinds (decision-kinds.ts), billed to `requestedBy` (host ctx.decisions). */
   decide: ModuleDecisions['decide']
-  /** search_console.keyword_plan's engines as the calling person: Jev's kinds and the writer (keyword-plan/plan.ts). */
+  /** search_console.keyword_plan's engines as the calling person: Clef's kinds and the writer (keyword-plan/plan.ts). */
   keywordPlanFor: (ctx: ToolContext) => Omit<KeywordPlanDeps, 'store' | 'site'>
   /** The keyword plans asked for on the SEO page (plans/). */
   plans: PlanStore
@@ -425,7 +425,7 @@ const suggestSubpagesInput = z
     engine: engineInput,
     ...rangeInput,
     days: z.number().int().min(1).max(500).default(90).describe('The last N days ending on Google’s yesterday (when from/to are not given).'),
-    limit: z.number().int().min(1).max(50).default(20).describe('How many queries Jev judges (most impressions first): one decision each, plus one per group while grouping.'),
+    limit: z.number().int().min(1).max(50).default(20).describe('How many queries Clef judges (most impressions first): one decision each, plus one per group while grouping.'),
     minImpressions: z.number().int().min(1).default(10).describe('Only queries shown at least this often in the range.'),
   })
   .strict()
@@ -910,7 +910,7 @@ export function createSearchConsoleTools(deps: () => Promise<SearchConsoleDeps>)
       name: 'search_console.suggest_subpages',
       module: SEARCH_CONSOLE_MODULE_ID,
       summary:
-        'Which new subpages the site’s search queries call for, on demand (never on the daily sync). Needs the site read first (search_console.crawl_site): the judgement reads what is on the pages. Takes the queries with most impressions in the range (default: the last 90 days, the 20 queries shown at least 10 times) and asks the decision model (Jev, no LLM) per query — showing it the pages Google sent the query to (title, headings, opening text, what else they are found for) and the site’s other pages — does a page the site has answer it, does it need a page of its own, or is it no topic for a page (the company’s name, navigational, too vague, unrelated)? The ones needing a page are grouped by Jev (would one page answer both searches? it also sees which pages Google shows for both). URLs are merged per canonical page. Per suggestion: a proposed path (the page its queries land on most + the main query as a slug; a starting point to rename), that parent page, the queries with clicks, impressions, CTR and position, and their totals. Also lists the queries already answered (and where they land), the ones that are no topic, and any Jev left undecided. Creates nothing; costs one Jev call per query plus one per group while grouping.',
+        'Which new subpages the site’s search queries call for, on demand (never on the daily sync). Needs the site read first (search_console.crawl_site): the judgement reads what is on the pages. Takes the queries with most impressions in the range (default: the last 90 days, the 20 queries shown at least 10 times) and asks the decision model (Clef, no LLM) per query — showing it the pages Google sent the query to (title, headings, opening text, what else they are found for) and the site’s other pages — does a page the site has answer it, does it need a page of its own, or is it no topic for a page (the company’s name, navigational, too vague, unrelated)? The ones needing a page are grouped by Clef (would one page answer both searches? it also sees which pages Google shows for both). URLs are merged per canonical page. Per suggestion: a proposed path (the page its queries land on most + the main query as a slug; a starting point to rename), that parent page, the queries with clicks, impressions, CTR and position, and their totals. Also lists the queries already answered (and where they land), the ones that are no topic, and any Clef left undecided. Creates nothing; costs one Clef call per query plus one per group while grouping.',
       auditClass: 'mutate',
       activity: (_input: unknown, output: unknown) => {
         const n = (output as { suggestions?: unknown[] } | undefined)?.suggestions?.length ?? 0

@@ -123,7 +123,7 @@ describe('keywordPlan', () => {
     expect(f.redundancyAsked).toEqual([])
   })
 
-  it('asks Jev about redundancy only for pages that really compete', async () => {
+  it('asks Clef about redundancy only for pages that really compete', async () => {
     const a = 'https://k.de/a'
     const b = 'https://k.de/b'
     const f = await setup({ fits: { [a]: 'answers', [b]: 'answers' }, redundancy: 'redundant' })

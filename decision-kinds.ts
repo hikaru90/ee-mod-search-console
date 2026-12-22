@@ -3,9 +3,9 @@ import type { DecisionKindSpec } from 'eigen-sdk/official'
 /**
  * The SEO module's decision kinds (plan/phase-seo-modules.md §2.3; AGENTS.md "decision shape picks
  * the engine"). search_console.suggest_subpages asks which subpages the site's search queries call
- * for. Every judgement in it is a closed set, so Jev decides; there is no LLM call (owner,
+ * for. Every judgement in it is a closed set, so Clef decides; there is no LLM call (owner,
  * 2026-12-14: "heavily use decision models instead of LLM calls"). Code only gathers the numbers,
- * groups by Jev's answers and formats the result.
+ * groups by Clef's answers and formats the result.
  *
  *  - `search_console.query_coverage`: per search query (with the landing pages' content from the site
  *    inventory, site/), does a page the site already has answer it,
@@ -43,7 +43,7 @@ export type LandingPage = PageContent & {
   topQueries: string[]
 }
 
-/** A page of the site in the overview Jev reads: URL, title and H1. */
+/** A page of the site in the overview Clef reads: URL, title and H1. */
 export type SitePageLine = { url: string; title: string | null; h1: string | null }
 
 export type QueryCoverageInput = {
@@ -55,7 +55,7 @@ export type QueryCoverageInput = {
   position: number | null
   /** Where Google sent people for this query, most impressions first (at most QUERY_COVERAGE_PAGES). */
   landing: LandingPage[]
-  /** The site's indexable pages (at most SITE_PAGES_SHOWN), so Jev sees what exists beyond the landing pages. */
+  /** The site's indexable pages (at most SITE_PAGES_SHOWN), so Clef sees what exists beyond the landing pages. */
   sitePages: SitePageLine[]
 }
 

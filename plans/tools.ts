@@ -192,7 +192,7 @@ function planView(r: KeywordPlanRecord, p: SearchConsoleProperty) {
   }
 }
 
-/** The person who asks: the tick acts as them later (their Jev and model costs, their permission on the Website tools). */
+/** The person who asks: the tick acts as them later (their Clef and model costs, their permission on the Website tools). */
 function askerOf(ctx: ToolContext): string {
   if (ctx.principal.kind !== 'human') throw refusal('no_person', 'sc_err_plan_person_only')
   return ctx.principal.id

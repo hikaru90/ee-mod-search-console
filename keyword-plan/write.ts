@@ -4,7 +4,7 @@ import type { Lever, KeywordMove } from './levers'
 
 /**
  * The writing step of the keyword plan (AGENTS.md "decision shape picks the engine"): the move,
- * the levers, the target and the pages that link to it are already decided (Jev + levers.ts).
+ * the levers, the target and the pages that link to it are already decided (Clef + levers.ts).
  * The LLM only writes the text each lever needs — a title, the sections, the anchor texts, the
  * new page's slug and title. Its answer is parsed and validated here: exactly the parts the levers
  * ask for, links only from the pages offered. Anything else fails loud (no repair, no fallback).

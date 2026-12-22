@@ -38,7 +38,7 @@ import { BING_API_KEY_SECRET, SEARCH_CONSOLE_MODULE_ID, SEARCH_CONSOLE_SCOPE } f
  *  - oauth: the host OAuth client (`oauthOf(ctx)`), declared once per load (Google, webmasters.readonly);
  *  - secrets: the host's seal for this module's secrets (`secretsOf(ctx)`; the Bing API key is stored sealed);
  *  - site: the site inventory's tables (site/db-store.ts, same connection);
- *  - decisions: Jev on this module's kinds (`decisionsOf(ctx)`; suggest_subpages, keyword_plan);
+ *  - decisions: Clef on this module's kinds (`decisionsOf(ctx)`; suggest_subpages, keyword_plan);
  *  - llm: the gateway (`ctx.llm`), the keyword plan's writer and the site edit (task seo.site_edit);
  *  - plans: the keyword plans' table (plans/db-store.ts, same connection);
  *  - callTool: the website.* tools through the kernel registry, as the person a plan is for
@@ -106,7 +106,7 @@ export async function searchConsoleDeps(): Promise<SearchConsoleDeps> {
   }
 }
 
-/** One enforced Jev decision of the keyword plan; anything but a decision fails loud (never a guess). */
+/** One enforced Clef decision of the keyword plan; anything but a decision fails loud (never a guess). */
 async function decided<I, C extends string>(decisions: ModuleDecisions, kind: DecisionKindSpec<I, C>, input: I, userId: string, about: string): Promise<C> {
   const r = await decisions.decide(kind, input, { requestedBy: userId })
   if (r.outcome !== 'decided') throw new Error(`${kind.id} was not decided for ${about} (${r.outcome})`)
@@ -114,7 +114,7 @@ async function decided<I, C extends string>(decisions: ModuleDecisions, kind: De
 }
 
 /**
- * The keyword plan's engines as the calling person (the Jev and model calls' cost on them): Jev's
+ * The keyword plan's engines as the calling person (the Clef and model calls' cost on them): Clef's
  * three kinds and the writer. The site itself comes from the site inventory (tools.ts readSite).
  */
 function keywordPlanEngines(ctx: OfficialModuleContext, decisions: ModuleDecisions, call: ToolContext): Omit<KeywordPlanDeps, 'store' | 'site'> {

@@ -19,29 +19,29 @@ import { indexable, pageKey, type SitePage } from './site/types'
 
 /**
  * Which subpages the site's search queries call for (search_console.suggest_subpages; on demand,
- * never on the tick). Every judgement is Jev's (decision-kinds.ts); this file only gathers the
- * stored numbers and the site inventory (site/: what is on each page), groups by Jev's answers and
+ * never on the tick). Every judgement is Clef's (decision-kinds.ts); this file only gathers the
+ * stored numbers and the site inventory (site/: what is on each page), groups by Clef's answers and
  * formats. Google's URLs are merged per canonical page (two URLs with one canonical are one page):
  *
  *  1. Candidates (structure): the queries of the site's `PAGES_SCANNED` pages with most
  *     impressions (read page by page, so each query's landing pages are known) that have at least
  *     `minImpressions` impressions in the range, most impressions first, the first `limit`.
- *  2. Jev, per candidate (`search_console.query_coverage`), reading the landing pages' title,
+ *  2. Clef, per candidate (`search_console.query_coverage`), reading the landing pages' title,
  *     headings and opening text and the site's other pages: answered by a page the site has,
  *     needs a page of its own, or no topic for a page.
- *  3. Grouping (Jev, `search_console.same_page`): the "needs its own page" queries, most
+ *  3. Grouping (Clef, `search_console.same_page`): the "needs its own page" queries, most
  *     impressions first; each is asked against every group so far (that group's lead first) and
- *     joins the first group Jev says one page answers together with it (Jev also sees which of the
+ *     joins the first group Clef says one page answers together with it (Clef also sees which of the
  *     site's pages Google shows for both: a one-site stand-in for SERP overlap); otherwise it starts a group.
  *  4. Per group (structure): its numbers summed, the page its queries land on most (the parent),
  *     and a proposed path = the parent's path + the lead query as a URL slug (formatting only).
  *
- * A decision Jev does not decide (pending / observed) puts the query in `undecided`, never guessed.
+ * A decision Clef does not decide (pending / observed) puts the query in `undecided`, never guessed.
  */
 
 /** The site's pages read query by query for landing pages (most impressions first). */
 export const PAGES_SCANNED = 50
-/** Jev calls at once. */
+/** Clef calls at once. */
 const CONCURRENCY = 5
 
 export type Decide = <I, C extends string>(kind: DecisionKindSpec<I, C>, input: I) => Promise<ModuleDecisionResult<C>>
@@ -68,7 +68,7 @@ export type SubpageSuggestions = {
   /** Queries a page the site has answers (with the page Google sends them to most). */
   answered: Array<{ query: string; landsOn: string | null }>
   notATopic: string[]
-  /** Jev gave no decision (pending / observed). */
+  /** Clef gave no decision (pending / observed). */
   undecided: string[]
 }
 
@@ -98,7 +98,7 @@ export function pathUnder(parentPage: string, slug: string): string {
   return `${pathname.replace(/\/+$/, '')}/${slug}`
 }
 
-/** A page's content for Jev, from the inventory (null fields when the page was not read). */
+/** A page's content for Clef, from the inventory (null fields when the page was not read). */
 function contentOf(key: string, page: SitePage | undefined): PageContent {
   return {
     url: key,
@@ -172,7 +172,7 @@ export async function suggestSubpages(
   const landingFor = (query: string) =>
     [...(landingOf.get(query) ?? [])].sort((a, b) => b.sums.impressions - a.sums.impressions || a.url.localeCompare(b.url))
 
-  // 2. Coverage, one Jev decision per candidate.
+  // 2. Coverage, one Clef decision per candidate.
   const coverage = await pooled(candidates, CONCURRENCY, async (q) => {
     const landing: LandingPage[] = landingFor(q.key)
       .slice(0, QUERY_COVERAGE_PAGES)
@@ -196,7 +196,7 @@ export async function suggestSubpages(
     else needing.push(q)
   }
 
-  // 3. Groups: each query joins the first group Jev says one page answers with it (candidates are by impressions, so a group's lead has most).
+  // 3. Groups: each query joins the first group Clef says one page answers with it (candidates are by impressions, so a group's lead has most).
   const landsOn = (query: string) => new Set(landingFor(query).map((l) => l.url))
   const groups: KeyedSums[][] = []
   for (const q of needing) {

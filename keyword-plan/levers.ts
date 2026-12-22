@@ -3,7 +3,7 @@ import { ctrCheck, type CtrCheck, type SiteCurve } from './ctr'
 import type { PageFit, PagesRedundancy, QueryIntent } from './decision-kinds'
 
 /**
- * Improving one keyword (plan/phase-seo-modules.md §2.3): the structure part, no model. Jev has
+ * Improving one keyword (plan/phase-seo-modules.md §2.3): the structure part, no model. Clef has
  * answered the closed-set questions (does a page answer the keyword, what does the search want,
  * are two competing pages redundant); this file turns those answers and Search Console's numbers
  * into the move and its levers by a fixed table. The LLM (write.ts) then only writes the wording.
@@ -18,7 +18,7 @@ import type { PageFit, PagesRedundancy, QueryIntent } from './decision-kinds'
  *    doorway); with no related page at all it is flagged as outside the site's current focus;
  *  - the searcher wants another website → not worth it;
  *  - title: only on page-1 evidence (ctr.ts); content: not in the top 3; internal links from related
- *    pages; consolidate: only real, measurable competition (below), then Jev says merge or separate.
+ *    pages; consolidate: only real, measurable competition (below), then Clef says merge or separate.
  */
 
 /** Where the keyword's page stands on Google: top 3, rest of page 1, page 2, further back, or not shown. */
@@ -148,7 +148,7 @@ export type ShapeInput = {
   intent: QueryIntent
   /** The site's own CTR curve (ctr.ts); null when it could not be built. */
   curve: SiteCurve | null
-  /** Jev's answer per rival of competingWith (by URL). */
+  /** Clef's answer per rival of competingWith (by URL). */
   redundancy: ReadonlyMap<string, PagesRedundancy>
   /** Whether a page already links to another in its own content (site reading); such a link is never proposed again. */
   links: (fromUrl: string, toUrl: string) => boolean

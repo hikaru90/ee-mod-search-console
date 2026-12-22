@@ -46,8 +46,8 @@ async function fixture() {
   return { store, prop, site }
 }
 
-/** Jev, faked from tables; every question asked is kept. */
-function fakeJev(coverage: Record<string, 'answered' | 'needs_own_page' | 'not_a_topic' | 'pending'>, same: Array<[string, string]>) {
+/** Clef, faked from tables; every question asked is kept. */
+function fakeClef(coverage: Record<string, 'answered' | 'needs_own_page' | 'not_a_topic' | 'pending'>, same: Array<[string, string]>) {
   const asked: Array<{ kind: string; input: unknown }> = []
   const decide: Decide = async <I, C extends string>(kind: DecisionKindSpec<I, C>, input: I): Promise<ModuleDecisionResult<C>> => {
     asked.push({ kind: kind.id, input })
@@ -67,13 +67,13 @@ function fakeJev(coverage: Record<string, 'answered' | 'needs_own_page' | 'not_a
 }
 
 describe('suggestSubpages', () => {
-  it('asks Jev per query, groups the ones needing a page by Jev, and places each under the page its queries land on most', async () => {
+  it('asks Clef per query, groups the ones needing a page by Clef, and places each under the page its queries land on most', async () => {
     const { store, prop, site } = await fixture()
-    const jev = fakeJev(
+    const clef = fakeClef(
       { kindred: 'not_a_topic', 'seo audit': 'needs_own_page', 'web design': 'answered', 'website seo check': 'needs_own_page', 'brand workshop': 'needs_own_page' },
       [['seo audit', 'website seo check']],
     )
-    const out = await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, jev.decide)
+    const out = await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, clef.decide)
 
     expect(out.considered).toBe(5) // 'rare' is under minImpressions
     expect(out.notATopic).toEqual(['kindred'])
@@ -89,11 +89,11 @@ describe('suggestSubpages', () => {
     expect(out.suggestions[0].position).toBeCloseTo((18 * 200 + 25 * 100 + 22 * 80) / 380)
   })
 
-  it('gives Jev the landing pages with what else they are found for, and the site’s pages', async () => {
+  it('gives Clef the landing pages with what else they are found for, and the site’s pages', async () => {
     const { store, prop, site } = await fixture()
-    const jev = fakeJev({ kindred: 'not_a_topic', 'seo audit': 'not_a_topic', 'web design': 'answered', 'website seo check': 'answered', 'brand workshop': 'answered' }, [])
-    await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, jev.decide)
-    const seo = jev.asked.find((a) => (a.input as QueryCoverageInput).query === 'seo audit')?.input as QueryCoverageInput
+    const clef = fakeClef({ kindred: 'not_a_topic', 'seo audit': 'not_a_topic', 'web design': 'answered', 'website seo check': 'answered', 'brand workshop': 'answered' }, [])
+    await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, clef.decide)
+    const seo = clef.asked.find((a) => (a.input as QueryCoverageInput).query === 'seo audit')?.input as QueryCoverageInput
     expect(seo.landing.map((l) => [l.url, l.impressions, l.position, l.title, l.h2s])).toEqual([
       [HOME, 200, 18, 'Kindred – Digitalagentur', ['Leistungen', 'Kontakt']],
       [SERVICES, 100, 25, 'Leistungen', ['Webdesign', 'Branding']],
@@ -109,31 +109,31 @@ describe('suggestSubpages', () => {
     expect(QUERY_COVERAGE_DEF.state(seo)).toContain('"seo audit"')
   })
 
-  it('never guesses: a query Jev leaves undecided is listed as undecided', async () => {
+  it('never guesses: a query Clef leaves undecided is listed as undecided', async () => {
     const { store, prop, site } = await fixture()
-    const jev = fakeJev({ kindred: 'pending', 'seo audit': 'needs_own_page', 'web design': 'answered', 'website seo check': 'needs_own_page', 'brand workshop': 'answered' }, [])
-    const out = await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, jev.decide)
+    const clef = fakeClef({ kindred: 'pending', 'seo audit': 'needs_own_page', 'web design': 'answered', 'website seo check': 'needs_own_page', 'brand workshop': 'answered' }, [])
+    const out = await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, clef.decide)
     expect(out.undecided).toEqual(['kindred'])
     expect(out.suggestions.map((s) => s.leadQuery)).toEqual(['seo audit', 'website seo check'])
     // grouping asked once: website seo check against the seo audit group
-    expect(jev.asked.filter((a) => a.kind === SAME_PAGE_DEF.id).map((a) => a.input)).toEqual([{ siteUrl: 'sc-domain:k.de', query: 'website seo check', group: ['seo audit'], sharedPages: [SERVICES] }])
+    expect(clef.asked.filter((a) => a.kind === SAME_PAGE_DEF.id).map((a) => a.input)).toEqual([{ siteUrl: 'sc-domain:k.de', query: 'website seo check', group: ['seo audit'], sharedPages: [SERVICES] }])
   })
 
   it('counts an old URL whose canonical is another page as that page', async () => {
     const { store, prop, site } = await fixture()
     await store.replaceDay(prop.id, '2026-12-07', [{ ...p('https://k.de/leistungen', 1, 50, 9), day: '2026-12-07' }], [{ ...q('https://k.de/leistungen', 'web design', 1, 50, 9), day: '2026-12-07' }])
-    const jev = fakeJev({ kindred: 'not_a_topic', 'seo audit': 'not_a_topic', 'web design': 'answered', 'website seo check': 'answered', 'brand workshop': 'answered' }, [])
-    await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, jev.decide)
-    const web = jev.asked.find((a) => (a.input as QueryCoverageInput).query === 'web design')?.input as QueryCoverageInput
+    const clef = fakeClef({ kindred: 'not_a_topic', 'seo audit': 'not_a_topic', 'web design': 'answered', 'website seo check': 'answered', 'brand workshop': 'answered' }, [])
+    await suggestSubpages(store, prop, site, RANGE, { limit: 20, minImpressions: 10 }, clef.decide)
+    const web = clef.asked.find((a) => (a.input as QueryCoverageInput).query === 'web design')?.input as QueryCoverageInput
     expect(web.landing.map((l) => [l.url, l.impressions])).toEqual([[SERVICES, 170]])
   })
 
   it('judges at most `limit` queries, most impressions first', async () => {
     const { store, prop, site } = await fixture()
-    const jev = fakeJev({ kindred: 'not_a_topic', 'seo audit': 'not_a_topic' }, [])
-    const out = await suggestSubpages(store, prop, site, RANGE, { limit: 2, minImpressions: 10 }, jev.decide)
+    const clef = fakeClef({ kindred: 'not_a_topic', 'seo audit': 'not_a_topic' }, [])
+    const out = await suggestSubpages(store, prop, site, RANGE, { limit: 2, minImpressions: 10 }, clef.decide)
     expect(out.considered).toBe(2)
-    expect(jev.asked.map((a) => (a.input as QueryCoverageInput).query)).toEqual(['kindred', 'seo audit'])
+    expect(clef.asked.map((a) => (a.input as QueryCoverageInput).query)).toEqual(['kindred', 'seo audit'])
   })
 })
 

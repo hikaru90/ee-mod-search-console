@@ -8,7 +8,7 @@ import type { Actions, ModuleRequestEvent, PageServerLoad } from 'eigen-sdk/offi
 /**
  * /m/search-console/site (SEO → Site): the site inventory (what is on the site's pages) with
  * "Read site" (search_console.crawl_site), and "Suggest subpages" (search_console.suggest_subpages:
- * Jev judges the site's search queries against the pages). A client of the search_console.* tools
+ * Clef judges the site's search queries against the pages). A client of the search_console.* tools
  * only, run as the signed-in member, so the CLI, MCP and the agent do exactly what this page does.
  */
 
@@ -94,7 +94,7 @@ export const actions = {
     const out = await act('crawl', 'Reading the website', 'search_console.crawl_site', input, ctx)
     return out.ok ? { action: 'crawl' as const, ok: true as const } : out.failure
   },
-  /** search_console.suggest_subpages: Jev judges the queries against the pages (takes a while). */
+  /** search_console.suggest_subpages: Clef judges the queries against the pages (takes a while). */
   suggest: async ({ locals, request }) => {
     const ctx = await member({ request, locals })
     const form = await request.formData()

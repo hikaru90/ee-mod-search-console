@@ -32,7 +32,7 @@ import { answerOf, deployOut, sourceCommitOut, WEBSITE_TOOLS } from './website'
 
 /**
  * The plan jobs (plans/types.ts): what the module's tick runs in the background and what Apply and
- * Undo do. Everything acts as a person: the tick as the member who asked (their Jev and model costs,
+ * Undo do. Everything acts as a person: the tick as the member who asked (their Clef and model costs,
  * their permission on the Website tools), Apply and Undo as the person who clicked.
  */
 
@@ -41,7 +41,7 @@ export type PlanJobDeps = {
   store: Pick<SearchConsoleStore, 'properties' | 'property' | 'queryPageSums' | 'querySums' | 'pageSums'>
   site: SiteStore
   plans: PlanStore
-  /** The keyword plan's engines as this call: Jev's kinds and the writer (keyword-plan/plan.ts). */
+  /** The keyword plan's engines as this call: Clef's kinds and the writer (keyword-plan/plan.ts). */
   keywordPlanFor: (ctx: ToolContext) => Omit<KeywordPlanDeps, 'store' | 'site'>
   /** A registry tool as this call (the website.* tools; live.ts: ctx.registry.execute). */
   callTool: (tool: string, input: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>

@@ -93,7 +93,7 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
     pageQueryStats: async () => [],
   })
   const site = new InMemorySiteStore()
-  /** The keyword plan's engines, faked: for whom they were made, Jev answers by URL, the writer echoes what it was asked. */
+  /** The keyword plan's engines, faked: for whom they were made, Clef answers by URL, the writer echoes what it was asked. */
   const planCalls: string[] = []
   const fits: Record<string, 'answers' | 'partly' | 'off_topic'> = { [A]: 'answers', [B]: 'partly' }
   const plans = new InMemoryPlanStore()
@@ -129,7 +129,7 @@ async function fixture(opts: { properties?: number; configured?: boolean; sites?
     bingClientWithKey: bingWith,
     sealBingKey: async (apiKey) => `sealed(${apiKey})`,
     decide: async () => {
-      throw new Error('this spec asks Jev nothing (subpages.spec.ts does)')
+      throw new Error('this spec asks Clef nothing (subpages.spec.ts does)')
     },
     bingClient: async () => {
       const c = await store.bingConnection()
@@ -175,7 +175,7 @@ describe('search console module definition', () => {
       'search_console.sync_now',
       'search_console.bing_connect',
       'search_console.bing_disconnect',
-      // Reading the site and asking Jev change state / cost money: logged as activity.
+      // Reading the site and asking Clef change state / cost money: logged as activity.
       'search_console.crawl_site',
       'search_console.suggest_subpages',
       // Keyword plans: asking for one (costs decisions and model calls), Apply and Undo (change the site).
@@ -340,7 +340,7 @@ describe('search console tools', () => {
     await f.site.finishCrawl(f.ids[0], [sitePage(A, { title: 'Kindred OS', h1: 'Kindred OS', mainText: 'The company OS.', fetchedAt: NOW }), sitePage(B, { title: 'Labs', h1: 'Labs', mainText: 'What our labs do.', fetchedAt: NOW })], [], NOW)
   }
 
-  it('keyword_plan: improves the page that answers, links from the related one, reads the site inventory, Jev and the writer as the caller', async () => {
+  it('keyword_plan: improves the page that answers, links from the related one, reads the site inventory, Clef and the writer as the caller', async () => {
     const f = await fixture()
     await seed(f.store, f.ids[0])
     await readSiteOf(f)
