@@ -1,7 +1,7 @@
 {
   "id": "search-console",
-  "version": "0.11.2",
-  "coreApi": "^1.13.0",
+  "version": "0.12.0",
+  "coreApi": "^1.22.0",
   "mounts": [
     {
       "prefix": "/m/search-console",

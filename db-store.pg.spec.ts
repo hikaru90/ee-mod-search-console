@@ -85,7 +85,7 @@ describe.skipIf(!url)('Search Console store (Postgres, module role)', () => {
   })
 
   it('runs every migration as the module role inside its own schema, which holds its tables', async () => {
-    expect(applied).toEqual(['0001_init', '0002_bing', '0003_site', '0004_keyword_plans', '0005_dataforseo'])
+    expect(applied).toEqual(['0001_init', '0002_bing', '0003_site', '0004_keyword_plans', '0005_dataforseo', '0006_dataforseo_managed'])
     const [who] = await sql`SELECT current_user AS u, current_schema() AS s`
     expect(who).toEqual({ u: ROLE, s: ROLE })
     const tables = await owner`SELECT table_name FROM information_schema.tables WHERE table_schema = ${ROLE} ORDER BY table_name`
